@@ -23,10 +23,14 @@ const maxBodyBytes = 1 << 20
 // New builds the gateway handler: request ID, body limit, timeout and prefix routing.
 func New(routes []config.Route, timeout time.Duration, transport http.RoundTripper, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	// The gateway is stateless: ready as soon as it serves. Upstream health is
+	// reported by each service's own probes, so it is not cascaded here.
+	health := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
+	}
+	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /readyz", health)
 	for _, rt := range routes {
 		mux.Handle(rt.Prefix, newReverseProxy(rt, timeout, transport, logger))
 	}
