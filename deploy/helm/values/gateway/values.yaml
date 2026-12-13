@@ -1,0 +1,26 @@
+nameOverride: gateway
+image:
+  repository: ghcr.io/meriem52/shopflow-gateway
+env:
+  CATALOG_URL: http://catalog
+  ORDERS_URL: http://orders
+  INVENTORY_URL: http://inventory
+ingress:
+  enabled: true
+  className: nginx
+  path: /api
+  pathType: Prefix
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  egressTo:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: shopflow
+      ports:
+        - port: 8080
+          protocol: TCP

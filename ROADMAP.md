@@ -35,9 +35,9 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 ## P3 — Kubernetes local
 
 - [ ] J15 — Cluster `kind` scriptable (Makefile) avec ingress-nginx et registre local
-- [ ] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
-- [ ] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
-- [ ] J18 — Validation des manifests : kubeconform + kube-score en CI
+- [x] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
+- [x] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
+- [x] J18 — Validation des manifests : kubeconform + kube-score en CI
 - [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
 
 ## P4 — Infrastructure AWS avec Terraform

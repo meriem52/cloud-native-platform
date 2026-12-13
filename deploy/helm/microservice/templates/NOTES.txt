@@ -1,0 +1,4 @@
+{{ include "microservice.fullname" . }} déployé avec l'image {{ include "microservice.image" . }}.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "microservice.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "microservice.fullname" . }} 8080:{{ .Values.service.port }}

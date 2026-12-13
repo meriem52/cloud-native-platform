@@ -1,0 +1,69 @@
+suite: deployment
+templates: [deployment.yaml]
+release:
+  name: catalog
+values: []
+set:
+  nameOverride: catalog
+  image.repository: ghcr.io/meriem52/shopflow-catalog
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
+tests:
+  - it: uses the chart appVersion as default tag
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/meriem52/shopflow-catalog:0.1.0
+  - it: prefers an immutable digest over the tag
+    set:
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "@sha256:0{64}$"
+  - it: runs as non-root with a read-only root filesystem and no capabilities
+    asserts:
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - contains: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", content: ALL}
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+  - it: never removes capacity during a rollout
+    asserts:
+      - equal: {path: "spec.strategy.rollingUpdate.maxUnavailable", value: 0}
+  - it: wires the three probes to the http port
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].startupProbe.httpGet.port", value: http}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /healthz}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /readyz}
+  - it: renders plain and secret environment variables
+    set:
+      env:
+        LOG_LEVEL: debug
+      secretEnv:
+        DATABASE_URL: {secretName: orders-db, key: url}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOG_LEVEL, value: debug}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom: {secretKeyRef: {name: orders-db, key: url}}
+  - it: lets the HPA own the replica count when autoscaling is enabled
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists: {path: "spec.replicas"}
+  - it: spreads pods across zones and nodes
+    asserts:
+      - lengthEqual: {path: "spec.template.spec.topologySpreadConstraints", count: 2}
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].topologyKey", value: topology.kubernetes.io/zone}
+  - it: mounts a writable /tmp only when requested
+    set:
+      tmpVolume.enabled: true
+    asserts:
+      - equal: {path: "spec.template.spec.volumes[0].emptyDir.sizeLimit", value: 64Mi}
+      - equal: {path: "spec.template.spec.containers[0].volumeMounts[0].mountPath", value: /tmp}

@@ -1,0 +1,5 @@
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+env:
+  LOG_LEVEL: debug

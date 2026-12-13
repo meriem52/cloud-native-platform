@@ -1,0 +1,14 @@
+replicaCount: 3
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 65
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+ingress:
+  host: shopflow.example.com
+  tls:
+    - secretName: shopflow-tls
+      hosts: [shopflow.example.com]

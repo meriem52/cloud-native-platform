@@ -1,0 +1,33 @@
+nameOverride: orders
+image:
+  repository: ghcr.io/meriem52/shopflow-orders
+env:
+  NATS_URL: nats://nats.shopflow-data.svc.cluster.local:4222
+secretEnv:
+  DATABASE_URL:
+    secretName: orders-database
+    key: url
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+    ephemeral-storage: 64Mi
+  limits:
+    memory: 256Mi
+    ephemeral-storage: 256Mi
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+  egressTo:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: shopflow-data
+      ports:
+        - port: 5432
+          protocol: TCP
+        - port: 4222
+          protocol: TCP

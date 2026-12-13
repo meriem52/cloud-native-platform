@@ -1,0 +1,47 @@
+suite: optional resources
+release:
+  name: orders
+set:
+  nameOverride: orders
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
+tests:
+  - it: creates a PDB by default
+    template: pdb.yaml
+    asserts:
+      - isKind: {of: PodDisruptionBudget}
+      - equal: {path: "spec.maxUnavailable", value: 1}
+  - it: does not create an HPA unless enabled
+    template: hpa.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: creates an HPA with CPU target when enabled
+    template: hpa.yaml
+    set:
+      autoscaling.enabled: true
+      autoscaling.maxReplicas: 6
+    asserts:
+      - equal: {path: "spec.maxReplicas", value: 6}
+      - equal: {path: "spec.metrics[0].resource.target.averageUtilization", value: 70}
+  - it: renders the ingress with the nginx class
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.host: shopflow.localtest.me
+    asserts:
+      - equal: {path: "spec.ingressClassName", value: nginx}
+      - equal: {path: "spec.rules[0].host", value: shopflow.localtest.me}
+  - it: always allows DNS egress in the network policy
+    template: networkpolicy.yaml
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - equal: {path: "spec.egress[0].ports[0].port", value: 53}
+      - contains: {path: "spec.policyTypes", content: Egress}
+  - it: rejects a root pod security context (schema)
+    template: deployment.yaml
+    set:
+      podSecurityContext.runAsNonRoot: false
+    asserts:
+      - failedTemplate: {}
