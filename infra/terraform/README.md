@@ -39,3 +39,18 @@ terraform -chdir=envs/dev plan
 | `terraform test` | Tests de modules avec **provider simulé** (`mock_provider`) : exécutés sans compte AWS |
 | `tflint` + ruleset AWS | Erreurs et mauvaises pratiques spécifiques aux ressources AWS |
 | Checkov | Policy-as-code sécurité ; chaque exception est justifiée par un `#checkov:skip` commenté |
+| `plan` sur PR | `envs/dev` planifié avec le rôle **lecture seule** assumé via OIDC, plan publié en commentaire de PR |
+| Infracost | Différentiel de coût mensuel commenté sur la PR (actif si le secret `INFRACOST_API_KEY` existe) |
+
+## CI sans clés : OIDC GitHub → AWS
+
+Le module `modules/github-oidc`, appliqué par `bootstrap`, crée :
+
+- le fournisseur OIDC `token.actions.githubusercontent.com` ;
+- `github-terraform-plan` : `ReadOnlyAccess` + accès à l'état, assumable seulement par ce dépôt
+  (`pull_request` et `main`) ;
+- `github-terraform-apply` : assumable seulement depuis l'environnement GitHub protégé `aws-dev`
+  (revue obligatoire).
+
+Après `bootstrap`, renseigner les variables GitHub `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET` et `AWS_REGION`.
+Tant qu'elles sont absentes, le job `plan` est ignoré : le dépôt reste vert sans compte AWS.
