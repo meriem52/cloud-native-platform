@@ -125,15 +125,21 @@ jobs:
           # Nom de job Jenkins d'une branche : « / » encodé, puis encodé à nouveau dans l'URL.
           job=$(jq -rn --arg b "$BRANCH" '$b | @uri | @uri')
           url="$JENKINS/job/shopflow-k8s/job/${job}/1"
-          for _ in $(seq 1 150); do
+          agents=0
+          for _ in $(seq 1 300); do
+            # Preuve indépendante du log : des pods agents apparaissent pendant le build.
+            n=$(kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true --no-headers 2>/dev/null | wc -l)
+            [ "$n" -gt "$agents" ] && agents=$n
             result=$(curl -fs "${auth[@]}" "$url/api/json" | jq -r '.result // empty' || true)
             [ -n "$result" ] && break
-            sleep 10
+            sleep 5
           done
-          curl -fsS "${auth[@]}" "$url/consoleText" | tee /tmp/console.txt | tail -80
-          echo "Result: ${result:-timeout}"
-          grep -q "Created Pod" /tmp/console.txt
+          curl -fsS "${auth[@]}" "$url/consoleText" | tail -80
+          echo "Result: ${result:-timeout}, max concurrent agent pods: ${agents}"
           test "$result" = "SUCCESS"
+          test "$agents" -ge 2
+          # Agents éphémères : plus aucun pod agent une fois le build terminé.
+          kubectl -n jenkins wait pods -l jenkins/jenkins-jenkins-agent=true --for=delete --timeout=120s
       - name: Diagnostics on failure
         if: failure()
         run: |
