@@ -21,7 +21,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J06 — Persistance PostgreSQL pour `orders` (migrations golang-migrate, repository pattern, tests d'intégration testcontainers)
 - [x] J07 — Messagerie asynchrone NATS JetStream : événement `OrderCreated` publié par `orders`, consommé par `inventory`
 - [ ] J07b — Transactional outbox dans `orders` et saga : statut de commande mis à jour par `inventory.reserved/rejected`
-- [ ] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
+- [x] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
 - [ ] J09 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
 
 ## P2 — Conteneurs & CI/CD

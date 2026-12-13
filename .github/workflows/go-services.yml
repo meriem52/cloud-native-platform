@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [catalog, orders]
+        service: [catalog, orders, gateway]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
