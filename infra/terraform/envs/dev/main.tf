@@ -18,3 +18,55 @@ module "network" {
   single_nat_gateway = true # dev : une seule NAT gateway pour limiter les coûts
   tags               = local.tags
 }
+
+module "eks" {
+  source = "../../modules/eks"
+
+  cluster_name         = var.cluster_name
+  subnet_ids           = module.network.private_subnet_ids
+  admin_principal_arns = var.admin_principal_arns
+  system_node_group = {
+    instance_types = ["t4g.large"]
+    min_size       = 2
+    max_size       = 3
+    desired_size   = 2
+    capacity_type  = "SPOT" # dev : coût réduit
+  }
+  tags = local.tags
+}
+
+module "orders_db" {
+  source = "../../modules/data"
+
+  name                       = "shopflow-${local.environment}-orders"
+  vpc_id                     = module.network.vpc_id
+  subnet_ids                 = module.network.data_subnet_ids
+  allowed_security_group_ids = [module.eks.cluster_security_group_id]
+  instance_class             = "db.t4g.micro"
+  multi_az                   = false # dev
+  backup_retention_days      = 7
+  deletion_protection        = false # dev : environnement jetable
+  tags                       = local.tags
+}
+
+# Le service orders lit le secret de connexion de sa base, et rien d'autre.
+module "orders_identity" {
+  source = "../../modules/workload-identity"
+
+  cluster_name    = module.eks.cluster_name
+  namespace       = "shopflow"
+  service_account = "orders"
+  policy_statements = [
+    {
+      sid       = "ReadOrdersDatabaseSecret"
+      actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      resources = [module.orders_db.master_user_secret_arn]
+    },
+    {
+      sid       = "DecryptOrdersDatabaseSecret"
+      actions   = ["kms:Decrypt"]
+      resources = [module.orders_db.kms_key_arn]
+    },
+  ]
+  tags = local.tags
+}

@@ -15,3 +15,9 @@ variable "azs" {
   type        = list(string)
   default     = ["eu-west-3a", "eu-west-3b", "eu-west-3c"]
 }
+
+variable "admin_principal_arns" {
+  description = "Rôles IAM administrateurs du cluster."
+  type        = list(string)
+  default     = []
+}

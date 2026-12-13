@@ -4,7 +4,10 @@
 infra/terraform/
 ├── bootstrap/        # backend d'état : S3 chiffré KMS, versionné, accès TLS uniquement (appliqué une fois)
 ├── modules/
-│   └── network/      # VPC multi-AZ, sous-réseaux public / privé / données, NAT, VPC endpoints, flow logs
+│   ├── network/      # VPC multi-AZ, sous-réseaux public / privé / données, NAT, VPC endpoints, flow logs
+│   ├── eks/          # EKS : API privée, Secrets chiffrés KMS, Access Entries, nœuds système Graviton, add-ons, Karpenter
+│   ├── data/         # RDS PostgreSQL 17 : chiffré, Multi-AZ, TLS forcé, mot de passe géré dans Secrets Manager
+│   └── workload-identity/  # EKS Pod Identity : un rôle IAM au moindre privilège par ServiceAccount
 └── envs/
     └── dev/          # composition des modules pour l'environnement dev
 ```
@@ -19,6 +22,16 @@ infra/terraform/
   sans route Internet. Tags de découverte EKS (`kubernetes.io/role/*-elb`) et Karpenter.
   Endpoints S3 (gateway) et ECR / STS / Logs / Secrets Manager (interface) pour éviter la NAT.
   Groupe de sécurité par défaut vidé, flow logs vers CloudWatch.
+
+- **EKS** : authentification par **Access Entries** (plus de ConfigMap `aws-auth`), sans admin
+  implicite du créateur ; API privée par défaut ; tous les logs du plan de contrôle ; Secrets chiffrés
+  par KMS ; nœuds système Graviton AL2023 avec taint `CriticalAddonsOnly` ; les applications tournent sur
+  des nœuds **Karpenter** (rôle de nœud, file SQS et règles EventBridge d'interruption Spot fournis).
+- **RDS** : mot de passe administrateur généré par RDS dans Secrets Manager (jamais dans l'état),
+  `rds.force_ssl`, authentification IAM, Performance Insights, Enhanced Monitoring, stockage gp3
+  auto-extensible, sauvegardes 7 jours minimum (validé par le module).
+- **Pod Identity** : le module refuse les actions `*` / `service:*` et les ressources `*`. Le rôle n'est
+  assumable que depuis le cluster déclaré (`aws:RequestTag/eks-cluster-name`).
 
 ## Utilisation
 
