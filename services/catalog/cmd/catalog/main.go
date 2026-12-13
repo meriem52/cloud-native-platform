@@ -17,6 +17,9 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/catalog/internal/product"
 )
 
+// version is injected at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -30,7 +33,7 @@ func run() error {
 		return err
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).
-		With("service", "catalog")
+		With("service", "catalog", "version", version)
 
 	api := httpapi.New(product.NewMemoryRepository(product.DemoProducts()...), logger)
 	srv := &http.Server{

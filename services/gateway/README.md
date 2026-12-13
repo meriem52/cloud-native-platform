@@ -36,3 +36,8 @@ service interne correspondant.
 ```bash
 go test -race -cover ./...   # couverture 97 à 100 %
 ```
+
+## Image de conteneur
+
+Même modèle que `catalog` : binaire statique dans `distroless/static`, utilisateur `nonroot`, version
+injectée au build (`--build-arg VERSION=…`).

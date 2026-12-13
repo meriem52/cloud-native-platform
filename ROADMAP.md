@@ -22,11 +22,11 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J07 — Messagerie asynchrone NATS JetStream : événement `OrderCreated` publié par `orders`, consommé par `inventory`
 - [ ] J07b — Transactional outbox dans `orders` et saga : statut de commande mis à jour par `inventory.reserved/rejected`
 - [x] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
-- [ ] J09 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
+- [x] J09 — Dockerfiles multi-stage distroless/non-root pour chaque service, `.dockerignore`, hadolint
 
 ## P2 — Conteneurs & CI/CD
 
-- [ ] J10 — Dockerfiles multi-stage distroless/non-root pour chaque service, `.dockerignore`, hadolint
+- [ ] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
 - [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
 - [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
 - [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)

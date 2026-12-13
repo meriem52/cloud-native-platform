@@ -66,3 +66,8 @@ go test -tags integration -count=1 ./internal/...  # PostgreSQL 17 et NATS réel
 go run ./cmd/orders
 curl -X POST localhost:8080/v1/orders -d '{"customer_id":"c1","currency":"EUR","items":[{"sku":"SKU-1001","quantity":1,"unit_price_cents":8900}]}'
 ```
+
+## Image de conteneur
+
+Même modèle que `catalog` : binaire statique dans `distroless/static`, utilisateur `nonroot`, version
+injectée au build (`--build-arg VERSION=…`).

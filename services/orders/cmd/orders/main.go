@@ -21,6 +21,9 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/postgres"
 )
 
+// version is injected at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -34,7 +37,7 @@ func run() error {
 		return err
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).
-		With("service", "orders")
+		With("service", "orders", "version", version)
 
 	repo, closeRepo, err := newRepository(cfg, logger)
 	if err != nil {
