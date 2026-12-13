@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -45,10 +46,24 @@ func (s *Server) Handler() http.Handler {
 	return s.logRequests(mux)
 }
 
-func (s *Server) readyz(w http.ResponseWriter, _ *http.Request) {
+// Pinger is implemented by repositories that depend on an external backend.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	if !s.ready.Load() {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "shutting down"})
 		return
+	}
+	if p, ok := s.repo.(Pinger); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := p.Ping(ctx); err != nil {
+			s.logger.WarnContext(r.Context(), "readiness check failed", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "database unavailable"})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }

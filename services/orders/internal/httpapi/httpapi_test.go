@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -93,5 +95,18 @@ func TestErrors(t *testing.T) {
 	s.SetReady(false)
 	if code := call(t, http.MethodGet, ts.URL+"/readyz", "", nil); code != http.StatusServiceUnavailable {
 		t.Fatalf("readyz: %d", code)
+	}
+}
+
+type failingRepo struct{ *order.MemoryRepository }
+
+func (failingRepo) Ping(context.Context) error { return errors.New("connection refused") }
+
+func TestReadinessChecksDatabase(t *testing.T) {
+	s := New(failingRepo{order.NewMemoryRepository()}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	if code := call(t, http.MethodGet, ts.URL+"/readyz", "", nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz with failing db: %d", code)
 	}
 }

@@ -18,7 +18,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J03 — Service `catalog` (Go) : API REST produits, healthchecks `/healthz` `/readyz`, config 12-factor, tests unitaires
 - [x] J04 — Service `orders` (Go) : création/lecture de commandes, validation, tests table-driven, contrat OpenAPI
 - [x] J05 — Service `inventory` (Python FastAPI) : réservation de stock, tests pytest, typage mypy
-- [ ] J06 — Persistance PostgreSQL pour `orders` (migrations golang-migrate, repository pattern, tests d'intégration testcontainers)
+- [x] J06 — Persistance PostgreSQL pour `orders` (migrations golang-migrate, repository pattern, tests d'intégration testcontainers)
 - [ ] J07 — Messagerie asynchrone NATS JetStream : événement `OrderCreated` publié par `orders`, consommé par `inventory`
 - [ ] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
 - [ ] J09 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke

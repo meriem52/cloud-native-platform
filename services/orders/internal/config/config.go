@@ -16,6 +16,8 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	ReadTimeout     time.Duration
 	WriteTimeout    time.Duration
+	// DatabaseURL selects the PostgreSQL store when set; otherwise orders are kept in memory.
+	DatabaseURL string
 }
 
 // Load reads configuration from environment variables, applying defaults.
@@ -40,6 +42,7 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("invalid LOG_LEVEL %q: %w", v, err)
 		}
 	}
+	cfg.DatabaseURL = os.Getenv("DATABASE_URL")
 	if v := os.Getenv("SHUTDOWN_TIMEOUT"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

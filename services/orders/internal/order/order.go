@@ -116,7 +116,7 @@ func NewOrder(req CreateRequest, now time.Time) Order {
 		Items:      items,
 		TotalCents: Total(items),
 		Status:     StatusPending,
-		CreatedAt:  now.UTC(),
+		CreatedAt:  now.UTC().Truncate(time.Microsecond), // PostgreSQL precision
 	}
 }
 

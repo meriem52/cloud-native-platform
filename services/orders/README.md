@@ -24,14 +24,36 @@ Les erreurs de validation renvoient `422` avec la liste complète des problèmes
 - Montants en centimes (`int64`) pour éviter les erreurs d'arrondi des flottants.
 - Identifiants UUID v4 générés avec `crypto/rand`.
 
+## Persistance
+
+- PostgreSQL via `pgx/v5` (pool de connexions), activé dès que `DATABASE_URL` est défini ; sinon stockage
+  en mémoire pour le développement.
+- Migrations versionnées (`internal/postgres/migrations`) embarquées dans le binaire avec `go:embed` et
+  appliquées au démarrage par `golang-migrate` (idempotent).
+- Une commande et ses lignes sont écrites dans **une seule transaction** (lignes insérées via `COPY`),
+  contraintes d'intégrité en base (`CHECK`, `UNIQUE (order_id, sku)`, clé étrangère `ON DELETE CASCADE`).
+- Lecture en une requête (`json_agg`) pour éviter le problème N+1, index `(customer_id, created_at DESC)`.
+- La readiness probe vérifie la connexion à la base (`Ping`, timeout 2 s).
+
 ## Configuration
 
-Mêmes variables que les autres services Go : `PORT`, `LOG_LEVEL`, `SHUTDOWN_TIMEOUT`.
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `PORT` | `8080` | Port HTTP |
+| `LOG_LEVEL` | `info` | Niveau de log |
+| `SHUTDOWN_TIMEOUT` | `15s` | Délai d'arrêt gracieux |
+| `DATABASE_URL` | vide | `postgres://user:pass@host:5432/orders?sslmode=require` |
+
+## Tests
+
+```bash
+go test -race -cover ./...                                  # tests unitaires
+go test -tags integration -count=1 ./internal/postgres/...  # PostgreSQL 17 réel via testcontainers (Docker requis)
+```
 
 ## Développement
 
 ```bash
-go test -race -cover ./...
 go run ./cmd/orders
 curl -X POST localhost:8080/v1/orders -d '{"customer_id":"c1","currency":"EUR","items":[{"sku":"SKU-1001","quantity":1,"unit_price_cents":8900}]}'
 ```
