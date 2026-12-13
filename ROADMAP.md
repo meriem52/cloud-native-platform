@@ -56,7 +56,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 - [x] J27 — Bootstrap Argo CD (Helm) et pattern app-of-apps
 - [x] J28 — ApplicationSets par environnement et par service, sync waves et hooks
-- [ ] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
+- [x] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
 - [ ] J29b — Jenkins shared library (étapes réutilisables build/scan/promote) et pipeline de promotion GitOps déclenché par tag
 - [ ] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, ingress, metrics-server
 

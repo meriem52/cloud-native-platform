@@ -1,0 +1,129 @@
+name: Promotion
+
+# Promotion GitOps des images, toujours par pull request (Argo CD suit main) :
+# - après chaque publication d'images sur main : PR qui pointe dev sur sha-<commit>
+#   pour les services effectivement reconstruits ;
+# - à la demande (workflow_dispatch) : PR qui promeut vers prod les tags validés en dev,
+#   soumise à revue (CODEOWNERS / protection de branche).
+
+on:
+  workflow_run:
+    workflows: ["Container images"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      services:
+        description: "Services à promouvoir vers prod (séparés par des espaces, vide = tous)"
+        required: false
+        default: ""
+  pull_request:
+    paths: ["tools/promote/**", ".github/workflows/promote.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: promote.py tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/promote
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt ruff mypy
+      - run: ruff check . && ruff format --check .
+      - run: mypy --strict --ignore-missing-imports promote.py
+      - run: python -m pytest -q tests
+
+  promote-dev:
+    name: Promote to dev
+    needs: test
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/promote/requirements.txt
+      - name: Services published by the run
+        id: built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          services=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "success") | .name | capture("^build \\((?<s>[a-z]+)\\)$").s' | sort -u | xargs)
+          echo "services=${services}" >> "$GITHUB_OUTPUT"
+          echo "Services: ${services:-none}"
+      - name: Point dev at the new images
+        if: steps.built.outputs.services != ''
+        env:
+          SERVICES: ${{ steps.built.outputs.services }}
+          TAG: sha-${{ github.event.workflow_run.head_sha }}
+        run: |
+          # shellcheck disable=SC2086
+          python tools/promote/promote.py --summary-file /tmp/summary.md set-tag --env dev --tag "$TAG" $SERVICES
+      - name: Open the promotion PR
+        if: steps.built.outputs.services != ''
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: promote/dev
+          commit-message: "chore(release): promote ${{ steps.built.outputs.services }} to dev"
+          title: "chore(release): promote ${{ steps.built.outputs.services }} to dev"
+          body-path: /tmp/summary.md
+          labels: promotion,env:dev
+          delete-branch: true
+
+  promote-prod:
+    name: Promote dev to prod
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/promote/requirements.txt
+      - name: Copy dev tags to prod
+        env:
+          SERVICES: ${{ inputs.services }}
+        run: |
+          # shellcheck disable=SC2086
+          python tools/promote/promote.py --summary-file /tmp/summary.md copy --from dev --to prod $SERVICES
+      - name: Open the promotion PR (review required)
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: promote/prod-${{ github.run_id }}
+          commit-message: "chore(release): promote dev images to prod"
+          title: "chore(release): promote dev images to prod"
+          body-path: /tmp/summary.md
+          labels: promotion,env:prod
+          delete-branch: true
