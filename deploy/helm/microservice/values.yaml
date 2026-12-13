@@ -1,0 +1,123 @@
+# -- Nom logique du service (catalog, orders, …). Utilisé comme nom des ressources.
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/meriem52/shopflow-service
+  tag: ""          # défaut : appVersion du chart
+  digest: ""       # si renseigné, prioritaire sur le tag (image immuable)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+revisionHistoryLimit: 5
+
+containerPort: 8080
+command: []
+args: []
+
+# Variables d'environnement simples et références à des Secrets/ConfigMaps.
+env: {}
+envFrom: []
+secretEnv: {}
+#  DATABASE_URL:
+#    secretName: orders-db
+#    key: url
+
+probes:
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    failureThreshold: 3
+  startup:
+    path: /healthz
+    periodSeconds: 2
+    failureThreshold: 30
+
+# Pas de limite CPU (évite le throttling CFS) ; mémoire et stockage éphémère bornés.
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+    ephemeral-storage: 64Mi
+  limits:
+    memory: 256Mi
+    ephemeral-storage: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# Volumes temporaires en écriture (le système de fichiers racine est en lecture seule).
+tmpVolume:
+  enabled: false
+  mountPath: /tmp
+  sizeLimit: 64Mi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  host: ""
+  path: /
+  pathType: Prefix
+  tls: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 0
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# Répartit les réplicas entre zones et nœuds.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+
+networkPolicy:
+  enabled: false
+  # Sources autorisées en entrée (podSelector / namespaceSelector au format NetworkPolicyPeer).
+  ingressFrom: []
+  # Destinations autorisées en sortie, en plus du DNS.
+  egressTo: []
+
+terminationGracePeriodSeconds: 30
+# Laisse le temps aux endpoints d'être retirés avant SIGTERM.
+preStopSleepSeconds: 5
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

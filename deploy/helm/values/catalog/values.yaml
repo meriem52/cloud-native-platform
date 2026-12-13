@@ -1,0 +1,9 @@
+nameOverride: catalog
+image:
+  repository: ghcr.io/meriem52/shopflow-catalog
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway

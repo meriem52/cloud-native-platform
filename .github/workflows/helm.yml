@@ -1,0 +1,36 @@
+name: Helm
+
+on:
+  pull_request:
+    paths: ["deploy/helm/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/helm/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: lint, unit tests, kubeconform, kube-score
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KUBECONFORM_VERSION: v0.7.0
+      KUBE_SCORE_VERSION: 1.20.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Install helm-unittest, kubeconform, kube-score
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.0.3
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin" kubeconform
+          base="https://github.com/zegl/kube-score/releases/download/v${KUBE_SCORE_VERSION}"
+          curl -sSfL "${base}/kube-score_${KUBE_SCORE_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/bin" kube-score
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Validate chart and rendered manifests
+        run: ./scripts/helm-validate.sh

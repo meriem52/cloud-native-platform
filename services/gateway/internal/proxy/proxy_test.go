@@ -57,6 +57,7 @@ func TestRouting(t *testing.T) {
 		{http.MethodGet, "/api/unknown/x", 404, ""},
 		{http.MethodGet, "/api/down/x", 502, "upstream unavailable"},
 		{http.MethodGet, "/healthz", 200, `"ok"`},
+		{http.MethodGet, "/readyz", 200, `"ok"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {

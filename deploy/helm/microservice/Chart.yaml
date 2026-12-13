@@ -1,0 +1,10 @@
+apiVersion: v2
+name: microservice
+description: Chart générique pour les microservices ShopFlow (Deployment, Service, HPA, PDB, Ingress, NetworkPolicy)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+maintainers:
+  - name: meriem52
+home: https://github.com/meriem52/cloud-native-platform
