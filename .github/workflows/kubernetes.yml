@@ -26,8 +26,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install kind
         run: |
-          curl -sSfLo /usr/local/bin/kind https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
-          chmod +x /usr/local/bin/kind
+          curl -sSfLo "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          kind version
       - name: Create cluster (scripts/kind-up.sh)
         run: ./scripts/kind-up.sh
       - name: Script is idempotent
