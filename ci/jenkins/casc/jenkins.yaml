@@ -18,9 +18,7 @@ jenkins:
         - group:
             name: "authenticated"
             permissions: ["Overall/Read", "Job/Read", "Job/Build"]
-  crumbIssuer:
-    standard:
-      excludeClientIPFromCrumb: true
+  crumbIssuer: "standard"
   remotingSecurity:
     enabled: true
 
