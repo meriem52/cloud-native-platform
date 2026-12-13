@@ -1,0 +1,14 @@
+# Plugins du contrôleur (résolus avec leurs dépendances par jenkins-plugin-cli au build de l'image).
+configuration-as-code
+job-dsl
+workflow-aggregator
+pipeline-model-definition
+pipeline-graph-view
+docker-workflow
+git
+github-branch-source
+junit
+timestamper
+ws-cleanup
+credentials-binding
+matrix-auth

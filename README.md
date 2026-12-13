@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- |
 | Microservices | Go (`gateway`, `catalog`, `orders`), Python FastAPI (`inventory`), PostgreSQL, NATS JetStream |
 | Conteneurs | Docker multi-stage, images distroless non-root, buildx multi-arch, GHCR |
-| CI/CD | GitHub Actions (workflows réutilisables, matrices dynamiques, OIDC), release-please |
+| CI/CD | GitHub Actions (workflows réutilisables, matrices dynamiques, OIDC), Jenkins (Jenkinsfile déclaratif, JCasC, multibranche), release-please |
 | Infrastructure | Terraform (modules + environnements), AWS VPC/EKS/RDS, Karpenter, tflint, Checkov, Infracost |
 | Kubernetes | Helm, kind, Tilt, kubeconform, kube-score |
 | GitOps | Argo CD (app-of-apps, ApplicationSets), Argo Rollouts |
@@ -58,6 +58,7 @@ flowchart LR
 ├── deploy/
 │   ├── helm/        # Chart générique et values par service/environnement
 │   └── gitops/      # Applications Argo CD (app-of-apps, ApplicationSets)
+├── ci/jenkins/      # Contrôleur Jenkins as code (image, plugins, JCasC)
 ├── infra/
 │   └── terraform/   # modules/ réutilisables et envs/ (dev, staging, prod)
 ├── platform/        # Add-ons du cluster : observabilité, sécurité, policies

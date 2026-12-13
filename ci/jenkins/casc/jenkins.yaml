@@ -1,0 +1,70 @@
+jenkins:
+  systemMessage: "ShopFlow CI : contrôleur configuré par JCasC (ci/jenkins/casc). Toute modification passe par Git."
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          name: "Administrator"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - user:
+            name: "admin"
+            permissions: ["Overall/Administer"]
+        - group:
+            name: "authenticated"
+            permissions: ["Overall/Read", "Job/Read", "Job/Build"]
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: true
+  remotingSecurity:
+    enabled: true
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: true
+
+unclassified:
+  location:
+    url: "${JENKINS_URL:-http://localhost:8081/}"
+  timestamper:
+    allPipelines: true
+
+jobs:
+  - script: >
+      multibranchPipelineJob('shopflow') {
+        displayName('ShopFlow')
+        description('Pipeline multibranche du monorepo ShopFlow (Jenkinsfile à la racine).')
+        branchSources {
+          branchSource {
+            source {
+              git {
+                id('shopflow-git')
+                remote('${SHOPFLOW_REPO_URL:-https://github.com/meriem52/cloud-native-platform.git}')
+                traits {
+                  gitBranchDiscovery()
+                }
+              }
+            }
+          }
+        }
+        factory {
+          workflowBranchProjectFactory {
+            scriptPath('Jenkinsfile')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(10)
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
+          }
+        }
+      }

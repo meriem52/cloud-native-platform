@@ -27,6 +27,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 ## P2 — Conteneurs & CI/CD
 
 - [x] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
+- [x] J10b — Jenkins : `Jenkinsfile` déclaratif multibranche, contrôleur as code (JCasC, plugins déclarés), pipeline validé en CI
 - [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
 - [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
 - [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)
@@ -39,6 +40,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [ ] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
 - [ ] J18 — Validation des manifests : kubeconform + kube-score en CI
 - [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
+- [ ] J19b — Jenkins sur kind via le chart Helm officiel, JCasC en ConfigMap, agents Kubernetes éphémères (pod templates par langage)
 
 ## P4 — Infrastructure AWS avec Terraform
 
@@ -55,6 +57,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [ ] J27 — Bootstrap Argo CD (Helm) et pattern app-of-apps
 - [ ] J28 — ApplicationSets par environnement et par service, sync waves et hooks
 - [ ] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
+- [ ] J29b — Jenkins shared library (étapes réutilisables build/scan/promote) et pipeline de promotion GitOps déclenché par tag
 - [ ] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, ingress, metrics-server
 
 ## P6 — Observabilité
@@ -77,6 +80,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [ ] J43 — External Secrets Operator branché sur AWS Secrets Manager
 - [ ] J44 — NetworkPolicies zero-trust par défaut et Pod Security Standards `restricted`
 - [ ] J45 — Détection runtime avec Falco et règles personnalisées
+- [ ] J45b — Durcissement Jenkins : RBAC (matrix auth), credentials via External Secrets, agents sans privilèges (Kaniko), sauvegarde de `JENKINS_HOME`
 - [ ] J46 — Dependabot/Renovate, OpenSSF Scorecard et durcissement des workflows (permissions minimales, actions épinglées par SHA)
 
 ## P8 — Fiabilité & delivery progressif

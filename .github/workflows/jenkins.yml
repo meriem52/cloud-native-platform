@@ -1,0 +1,75 @@
+name: Jenkins
+
+# Construit le contrôleur Jenkins « as code », vérifie que JCasC est appliqué (job multibranche
+# créé, sécurité en place) puis valide le Jenkinsfile avec le linter déclaratif de Jenkins.
+
+on:
+  pull_request:
+    paths: ["Jenkinsfile", "ci/jenkins/**", ".github/workflows/jenkins.yml"]
+  push:
+    branches: [main]
+    paths: ["Jenkinsfile", "ci/jenkins/**", ".github/workflows/jenkins.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: JCasC + Jenkinsfile lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      JENKINS: http://localhost:8081
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ci/jenkins/Dockerfile
+          config: .hadolint.yaml
+      - name: Generate admin password
+        run: echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Build and start controller
+        run: docker compose -f ci/jenkins/compose.yaml up -d --build
+      - name: Wait for Jenkins
+        run: |
+          for _ in $(seq 1 90); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$JENKINS/login")"
+            if [ "$code" = 200 ]; then echo "Jenkins is up"; exit 0; fi
+            sleep 2
+          done
+          docker compose -f ci/jenkins/compose.yaml logs --no-color | tail -200
+          exit 1
+      - name: Security is enforced (anonymous access denied)
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$JENKINS/api/json")"
+          echo "anonymous /api/json -> $code"
+          [ "$code" = 403 ]
+      - name: JCasC created the multibranch job
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS -u "admin:$JENKINS_ADMIN_PASSWORD" "$JENKINS/job/shopflow/api/json" -o job.json; then
+              python3 -c "import json; d=json.load(open('job.json')); print(d['_class'], d['displayName'])"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Validate Jenkinsfile (declarative linter)
+        run: |
+          crumb="$(curl -fsS -c cookies.txt -u "admin:$JENKINS_ADMIN_PASSWORD" \
+            "$JENKINS/crumbIssuer/api/xml?xpath=concat(//crumbRequestField,%22:%22,//crumb)")"
+          result="$(curl -fsS -b cookies.txt -u "admin:$JENKINS_ADMIN_PASSWORD" -H "$crumb" \
+            -X POST -F "jenkinsfile=<Jenkinsfile" "$JENKINS/pipeline-model-converter/validate")"
+          echo "$result"
+          echo "$result" | grep -q "successfully validated"
+      - name: Controller logs on failure
+        if: failure()
+        run: docker compose -f ci/jenkins/compose.yaml logs --no-color | tail -300
+      - name: Tear down
+        if: always()
+        run: docker compose -f ci/jenkins/compose.yaml down -v
