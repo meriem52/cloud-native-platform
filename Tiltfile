@@ -1,0 +1,99 @@
+# -*- mode: Python -*-
+# Boucle de dev interne sur kind : `make kind-up && tilt up`.
+# Chaque modification d'un service reconstruit son image, la pousse dans le registre
+# local et redéploie le chart Helm ; les tests unitaires du service sont relancés.
+
+load('ext://namespace', 'namespace_create')
+
+allow_k8s_contexts('kind-shopflow')
+default_registry('localhost:5001')
+update_settings(max_parallel_updates=4, k8s_upsert_timeout_secs=120)
+
+NAMESPACE = 'shopflow-dev'
+CHART = 'deploy/helm/microservice'
+
+# Services à lancer : `tilt up -- --services catalog,gateway` pour un sous-ensemble.
+config.define_string_list('services')
+cfg = config.parse()
+SERVICES = cfg.get('services', ['catalog', 'orders', 'inventory', 'gateway'])
+
+# Tests unitaires déclenchés par les changements de fichiers.
+UNIT_TESTS = {
+    'catalog': 'cd services/catalog && go test -race ./...',
+    'orders': 'cd services/orders && go test -race -short ./...',
+    'gateway': 'cd services/gateway && go test -race ./...',
+    'inventory': 'cd services/inventory && python -m pytest -q',
+}
+PORTS = {'gateway': 8080, 'catalog': 8081, 'orders': 8082, 'inventory': 8083}
+
+# Dépendances de données (PostgreSQL, NATS JetStream).
+k8s_yaml('deploy/dev/data.yaml')
+k8s_resource('postgres', labels=['data'])
+k8s_resource('nats', labels=['data'])
+
+namespace_create(NAMESPACE)
+k8s_yaml(blob('''
+apiVersion: v1
+kind: Secret
+metadata:
+  name: orders-database
+  namespace: %s
+type: Opaque
+stringData:
+  url: postgres://orders:orders-local-only@postgres.shopflow-data.svc.cluster.local:5432/orders?sslmode=disable
+''' % NAMESPACE))
+
+for svc in SERVICES:
+    src = 'services/%s' % svc
+    image = 'shopflow-%s' % svc
+
+    docker_build(
+        image,
+        src,
+        build_args={'VERSION': 'tilt'},
+        ignore=['**/*_test.go', 'tests', '**/__pycache__', '.venv', '.pytest_cache', '.mypy_cache'],
+    )
+
+    k8s_yaml(helm(
+        CHART,
+        name=svc,
+        namespace=NAMESPACE,
+        values=[
+            'deploy/helm/values/%s/values.yaml' % svc,
+            'deploy/helm/values/%s/values-dev.yaml' % svc,
+        ],
+        set=[
+            'image.repository=%s' % image,
+            'image.tag=tilt',
+            'ingress.host=localhost',
+        ],
+    ))
+
+    deps = ['postgres', 'nats'] if svc in ('orders', 'inventory') else []
+    if svc == 'gateway':
+        deps = [s for s in SERVICES if s != 'gateway']
+    k8s_resource(
+        svc,
+        port_forwards=['%d:8080' % PORTS[svc]],
+        resource_deps=deps,
+        labels=['services'],
+    )
+
+    local_resource(
+        '%s-unit-tests' % svc,
+        UNIT_TESTS[svc],
+        deps=[src],
+        ignore=['%s/**/__pycache__' % src],
+        allow_parallel=True,
+        auto_init=False,
+        labels=['tests'],
+    )
+
+local_resource(
+    'smoke-test',
+    'BASE_URL=http://localhost:8080 ./scripts/smoke-test.sh',
+    resource_deps=SERVICES,
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=False,
+    labels=['tests'],
+)
