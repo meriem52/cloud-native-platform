@@ -6,3 +6,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | N° | Titre | Statut |
 | --- | --- | --- |
 | [0001](0001-monorepo-et-stack.md) | Monorepo et choix de la stack | accepté |
+| [0002](0002-versionnage-et-releases.md) | Conventional Commits et releases automatisées | accepté |

@@ -1,0 +1,31 @@
+name: Release Please
+
+# Ouvre et maintient une PR de release (CHANGELOG + version SemVer par composant)
+# à partir des Conventional Commits poussés sur main.
+#
+# Activation : Settings > Actions > General > « Allow GitHub Actions to create and
+# approve pull requests », puis variable de dépôt RELEASE_PLEASE_ENABLED=true.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    if: vars.RELEASE_PLEASE_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Summary
+        if: steps.release.outputs.releases_created == 'true'
+        run: echo "Released ${{ steps.release.outputs.paths_released }}" >> "$GITHUB_STEP_SUMMARY"

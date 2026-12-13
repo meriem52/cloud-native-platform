@@ -11,7 +11,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 ## P0 — Fondations
 
 - [x] J01 — Squelette du monorepo, conventions, ADR 0001, feuille de route, CI d'hygiène (yamllint, markdownlint, actionlint, gitleaks), pre-commit
-- [ ] J02 — Conventional Commits : commitlint en CI, release-please pour le CHANGELOG et le versionnage sémantique par service
+- [x] J02 — Conventional Commits : commitlint en CI, release-please pour le CHANGELOG et le versionnage sémantique par service
 
 ## P1 — Microservices (domaine : plateforme de commandes « ShopFlow »)
 

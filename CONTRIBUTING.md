@@ -12,3 +12,5 @@
 - Images de conteneurs : non-root, distroless ou slim, tags épinglés. Actions GitHub : `permissions`
   minimales explicites.
 - Aucun secret dans le dépôt : variables d'exemple dans `.env.example`, secrets réels via External Secrets.
+- Scopes de commit autorisés : voir `commitlint.config.mjs`. Un nouveau service ajoute son scope et son
+  entrée dans `release-please-config.json`.
