@@ -26,7 +26,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 ## P2 — Conteneurs & CI/CD
 
-- [ ] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
+- [x] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
 - [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
 - [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
 - [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)

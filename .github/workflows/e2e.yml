@@ -1,0 +1,33 @@
+name: End-to-end
+
+on:
+  pull_request:
+    paths: ["services/**", "compose.yaml", "scripts/smoke-test.sh", ".github/workflows/e2e.yml"]
+  push:
+    branches: [main]
+    paths: ["services/**", "compose.yaml", "scripts/smoke-test.sh", ".github/workflows/e2e.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: compose stack smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start stack
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Smoke test
+        run: ./scripts/smoke-test.sh
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

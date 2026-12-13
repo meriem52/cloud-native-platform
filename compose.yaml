@@ -1,0 +1,78 @@
+# Environnement de développement local complet de ShopFlow.
+#   docker compose up --build --wait
+#   ./scripts/smoke-test.sh
+# Point d'entrée : http://localhost:8080 (gateway).
+
+name: shopflow
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orders-local-only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  catalog:
+    <<: *hardening
+    build: {context: services/catalog, args: {VERSION: local}}
+    image: shopflow/catalog:${TAG:-dev}
+
+  orders:
+    <<: *hardening
+    build: {context: services/orders, args: {VERSION: local}}
+    image: shopflow/orders:${TAG:-dev}
+    environment:
+      DATABASE_URL: postgres://orders:${POSTGRES_PASSWORD:-orders-local-only}@postgres:5432/orders?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      postgres: {condition: service_healthy}
+      nats: {condition: service_healthy}
+
+  inventory:
+    <<: *hardening
+    build: {context: services/inventory}
+    image: shopflow/inventory:${TAG:-dev}
+    environment:
+      INVENTORY_NATS_URL: nats://nats:4222
+    tmpfs: [/tmp]
+    depends_on:
+      nats: {condition: service_healthy}
+
+  gateway:
+    <<: *hardening
+    build: {context: services/gateway, args: {VERSION: local}}
+    image: shopflow/gateway:${TAG:-dev}
+    ports: ["8080:8080"]
+    environment:
+      RATE_LIMIT_RPS: "50"
+      RATE_LIMIT_BURST: "100"
+    depends_on: [catalog, orders, inventory]
+
+volumes:
+  postgres-data:
+  nats-data:
