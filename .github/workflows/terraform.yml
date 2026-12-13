@@ -80,3 +80,115 @@ jobs:
       - run: pip install checkov
       - name: Checkov
         run: checkov -d infra/terraform --framework terraform --compact --quiet --skip-download
+
+  plan:
+    name: Plan envs/dev (OIDC AWS)
+    needs: static
+    if: github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: infra/terraform/envs/dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          role-session-name: gha-plan-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-3' }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.4
+          terraform_wrapper: false
+      - name: terraform init
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false -no-color \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=envs/dev/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+      - name: terraform plan
+        id: plan
+        run: |
+          set -o pipefail
+          terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan | tee plan.txt
+      - name: Commentaire du plan sur la PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan-envs-dev -->';
+            let plan = fs.readFileSync('infra/terraform/envs/dev/plan.txt', 'utf8');
+            if (plan.length > 60000) plan = plan.slice(-60000);
+            const fence = '`'.repeat(3);
+            const body = [
+              marker,
+              '### Terraform plan — envs/dev',
+              '<details><summary>Afficher le plan</summary>',
+              '',
+              `${fence}hcl`, plan, fence,
+              '</details>',
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const previous = comments.find(c => c.body && c.body.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+  infracost:
+    name: Estimation des coûts (Infracost)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - name: Clé API absente, étape ignorée
+        if: env.INFRACOST_API_KEY == ''
+        run: echo "::notice::Secret INFRACOST_API_KEY non configuré, estimation des coûts ignorée."
+      - uses: actions/checkout@v4
+        if: env.INFRACOST_API_KEY != ''
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: infracost/actions/setup@v3
+        if: env.INFRACOST_API_KEY != ''
+        with:
+          api-key: ${{ env.INFRACOST_API_KEY }}
+      - name: Coût de référence (branche cible)
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost breakdown --path infra/terraform/envs/dev \
+            --format json --out-file /tmp/infracost-base.json
+      - uses: actions/checkout@v4
+        if: env.INFRACOST_API_KEY != ''
+      - name: Différentiel de coût
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost diff --path infra/terraform/envs/dev \
+            --compare-to /tmp/infracost-base.json \
+            --format json --out-file /tmp/infracost.json
+      - name: Commentaire Infracost
+        if: env.INFRACOST_API_KEY != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          infracost comment github --path /tmp/infracost.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --github-token "$GITHUB_TOKEN" \
+            --pull-request "${{ github.event.pull_request.number }}" \
+            --behavior update

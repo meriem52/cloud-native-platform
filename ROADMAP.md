@@ -36,9 +36,9 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 ## P3 — Kubernetes local
 
 - [x] J15 — Cluster `kind` scriptable (Makefile) avec ingress-nginx et registre local
-- [ ] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
-- [ ] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
-- [ ] J18 — Validation des manifests : kubeconform + kube-score en CI
+- [x] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
+- [x] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
+- [x] J18 — Validation des manifests : kubeconform + kube-score en CI
 - [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
 - [ ] J19b — Jenkins sur kind via le chart Helm officiel, JCasC en ConfigMap, agents Kubernetes éphémères (pod templates par langage)
 
@@ -49,8 +49,8 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J22 — Module `eks` : cluster EKS, managed node groups + Karpenter, add-ons, accès via EKS Access Entries
 - [x] J23 — Module `data` : RDS PostgreSQL (Multi-AZ, chiffrement, Performance Insights), Secrets Manager
 - [x] J24 — Pod Identity / IRSA pour les services, politiques IAM au moindre privilège
-- [ ] J25 — CI Terraform : fmt, validate, tflint, Checkov, `plan` commenté sur les PR via OIDC GitHub → AWS (sans clés)
-- [ ] J26 — Infracost sur les PR Terraform et tests de modules avec `terraform test`
+- [x] J25 — CI Terraform : fmt, validate, tflint, Checkov, `plan` commenté sur les PR via OIDC GitHub → AWS (sans clés)
+- [x] J26 — Infracost sur les PR Terraform et tests de modules avec `terraform test`
 
 ## P5 — GitOps
 

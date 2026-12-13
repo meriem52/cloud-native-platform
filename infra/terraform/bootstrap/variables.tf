@@ -9,3 +9,9 @@ variable "name_prefix" {
   type        = string
   default     = "shopflow"
 }
+
+variable "github_repository" {
+  description = "Dépôt GitHub autorisé à assumer les rôles CI (owner/name)."
+  type        = string
+  default     = "meriem52/cloud-native-platform"
+}

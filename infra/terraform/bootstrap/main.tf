@@ -141,3 +141,12 @@ resource "aws_s3_bucket_policy" "state" {
   bucket = aws_s3_bucket.state.id
   policy = data.aws_iam_policy_document.state.json
 }
+
+# Identité fédérée GitHub Actions -> AWS (aucune clé longue durée dans le dépôt).
+module "github_oidc" {
+  source = "../modules/github-oidc"
+
+  repository        = var.github_repository
+  state_bucket_arn  = aws_s3_bucket.state.arn
+  state_kms_key_arn = aws_kms_key.state.arn
+}
