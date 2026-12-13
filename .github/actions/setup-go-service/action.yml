@@ -1,0 +1,22 @@
+name: Setup Go service
+description: Installe la version de Go du go.mod d'un service, avec cache des modules et du build.
+inputs:
+  service:
+    description: Service directory under services/
+    required: true
+outputs:
+  go-version:
+    description: Installed Go version
+    value: ${{ steps.go.outputs.go-version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      id: go
+      with:
+        go-version-file: services/${{ inputs.service }}/go.mod
+        cache-dependency-path: services/${{ inputs.service }}/go.*
+    - name: Download modules
+      shell: bash
+      working-directory: services/${{ inputs.service }}
+      run: go mod download

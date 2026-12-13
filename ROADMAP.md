@@ -20,7 +20,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J05 — Service `inventory` (Python FastAPI) : réservation de stock, tests pytest, typage mypy
 - [x] J06 — Persistance PostgreSQL pour `orders` (migrations golang-migrate, repository pattern, tests d'intégration testcontainers)
 - [x] J07 — Messagerie asynchrone NATS JetStream : événement `OrderCreated` publié par `orders`, consommé par `inventory`
-- [ ] J07b — Transactional outbox dans `orders` et saga : statut de commande mis à jour par `inventory.reserved/rejected`
+- [x] J07b — Transactional outbox dans `orders` et saga : statut de commande mis à jour par `inventory.reserved/rejected`
 - [x] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
 - [x] J09 — Dockerfiles multi-stage distroless/non-root pour chaque service, `.dockerignore`, hadolint
 
@@ -28,10 +28,10 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 - [x] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
 - [x] J10b — Jenkins : `Jenkinsfile` déclaratif multibranche, contrôleur as code (JCasC, plugins déclarés), pipeline validé en CI
-- [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
-- [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
+- [x] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
+- [x] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
 - [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)
-- [ ] J14 — Workflows réutilisables (`workflow_call`) et composite actions internes pour factoriser la CI
+- [x] J14 — Workflows réutilisables (`workflow_call`) et composite actions internes pour factoriser la CI
 
 ## P3 — Kubernetes local
 

@@ -1,0 +1,55 @@
+name: Python service (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Service directory under services/
+        required: true
+        type: string
+      coverage-threshold:
+        required: false
+        type: number
+        default: 85
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    name: lint & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/${{ inputs.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/${{ inputs.service }}/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check --output-format=github .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Mypy (strict)
+        run: mypy src
+      - name: Start NATS JetStream (integration tests)
+        run: docker run -d --name nats -p 4222:4222 nats:2.11-alpine -js
+      - name: Pytest
+        env:
+          NATS_URL: nats://localhost:4222
+        run: >-
+          pytest --cov=${{ inputs.service }} --cov-report=term --cov-report=xml:coverage.xml
+          --junitxml=junit.xml --cov-fail-under=${{ inputs.coverage-threshold }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports-${{ inputs.service }}
+          path: |
+            services/${{ inputs.service }}/coverage.xml
+            services/${{ inputs.service }}/junit.xml
+          retention-days: 14
