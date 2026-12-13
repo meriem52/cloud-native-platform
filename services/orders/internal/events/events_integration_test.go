@@ -5,6 +5,8 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -69,4 +71,41 @@ func TestPublishOrderCreatedIsDeduplicated(t *testing.T) {
 	if ev.Data.OrderID != o.ID || msg.Headers().Get("Ce-Type") != TypeOrderCreated {
 		t.Fatalf("unexpected event: %+v headers=%v", ev, msg.Headers())
 	}
+}
+
+func TestSagaConfirmsOrder(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctr, err := tcnats.Run(ctx, "nats:2.11-alpine")
+	if err != nil {
+		t.Fatalf("start nats: %v", err)
+	}
+	t.Cleanup(func() { _ = testcontainers.TerminateContainer(ctr) })
+	url, _ := ctr.ConnectionString(ctx)
+	pub, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pub.Close()
+
+	repo := order.NewMemoryRepository()
+	o := order.NewOrder(order.CreateRequest{CustomerID: "c1", Currency: "EUR", Items: []order.Item{
+		{SKU: "SKU-1001", Quantity: 1, UnitPriceCents: 8900},
+	}}, time.Now())
+	_ = repo.Create(ctx, o)
+
+	go func() {
+		_ = ConsumeInventoryResults(ctx, pub.JetStream(), repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	if err := pub.PublishRaw(ctx, SubjectInventoryReserved, "reserved:"+o.ID, []byte(`{"order_id":"`+o.ID+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if got, _ := repo.Get(ctx, o.ID); got.Status == order.StatusConfirmed {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("order was not confirmed by the saga")
 }

@@ -20,6 +20,7 @@ const maxBodyBytes = 1 << 20
 type Server struct {
 	repo      order.Repository
 	publisher events.Publisher
+	checks    map[string]Pinger
 	logger    *slog.Logger
 	now       func() time.Time
 	ready     atomic.Bool
@@ -28,12 +29,20 @@ type Server struct {
 // Option customises a Server.
 type Option func(*Server)
 
-// WithPublisher sets the domain event publisher (default: no-op).
+// WithPublisher sets the domain event publisher (default: no-op, events go through the outbox).
 func WithPublisher(p events.Publisher) Option { return func(s *Server) { s.publisher = p } }
+
+// WithReadinessCheck adds a dependency checked by /readyz.
+func WithReadinessCheck(name string, p Pinger) Option {
+	return func(s *Server) { s.checks[name] = p }
+}
 
 // New builds a Server in the ready state.
 func New(repo order.Repository, logger *slog.Logger, opts ...Option) *Server {
-	s := &Server{repo: repo, publisher: events.NoopPublisher{}, logger: logger, now: time.Now}
+	s := &Server{repo: repo, publisher: events.NoopPublisher{}, checks: map[string]Pinger{}, logger: logger, now: time.Now}
+	if p, ok := repo.(Pinger); ok {
+		s.checks["database"] = p
+	}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -69,13 +78,11 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	for name, dep := range map[string]any{"database": s.repo, "event bus": s.publisher} {
-		if p, ok := dep.(Pinger); ok {
-			if err := p.Ping(ctx); err != nil {
-				s.logger.WarnContext(r.Context(), "readiness check failed", "dependency", name, "error", err)
-				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": name + " unavailable"})
-				return
-			}
+	for name, p := range s.checks {
+		if err := p.Ping(ctx); err != nil {
+			s.logger.WarnContext(r.Context(), "readiness check failed", "dependency", name, "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": name + " unavailable"})
+			return
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
@@ -104,8 +111,9 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logger.InfoContext(r.Context(), "order created", "order_id", o.ID, "total_cents", o.TotalCents)
-	// The order is committed: a publish failure must not fail the request. Delivery
-	// guarantees are tightened by the transactional outbox (roadmap J07b).
+	// Direct publishing is only used without a database (in-memory mode); with PostgreSQL the
+	// event is written to the outbox in the same transaction. A failure here must not fail
+	// the request, the order being already stored.
 	if err := s.publisher.PublishOrderCreated(r.Context(), o); err != nil {
 		s.logger.ErrorContext(r.Context(), "publish OrderCreated failed", "order_id", o.ID, "error", err)
 	}

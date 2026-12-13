@@ -63,6 +63,28 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+log "Saga confirms the order (orders <- orders.inventory.reserved)"
+for i in $(seq 1 30); do
+  curl -fsS "${BASE_URL}/api/orders/v1/orders/${order_id}" -o "$tmp/order-status.json"
+  status="$(json "$tmp/order-status.json" "d['status']")"
+  if [[ "$status" == CONFIRMED ]]; then ok "order ${order_id} CONFIRMED"; break; fi
+  [[ $i -eq 30 ]] && fail "order still ${status} after 30s"
+  sleep 1
+done
+
+log "Saga rejects an order that exceeds the stock"
+curl -fsS -H 'Content-Type: application/json' \
+  -d "{\"customer_id\":\"smoke\",\"currency\":\"EUR\",\"items\":[{\"sku\":\"${SKU}\",\"quantity\":1000,\"unit_price_cents\":${price}}]}" \
+  "${BASE_URL}/api/orders/v1/orders" -o "$tmp/big-order.json"
+big_id="$(json "$tmp/big-order.json" "d['id']")"
+for i in $(seq 1 30); do
+  curl -fsS "${BASE_URL}/api/orders/v1/orders/${big_id}" -o "$tmp/big-status.json"
+  status="$(json "$tmp/big-status.json" "d['status']")"
+  if [[ "$status" == REJECTED ]]; then ok "order ${big_id} REJECTED"; break; fi
+  [[ $i -eq 30 ]] && fail "order still ${status} after 30s"
+  sleep 1
+done
+
 log "Validation errors are reported"
 status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
   -d '{"customer_id":"","currency":"EUR","items":[]}' "${BASE_URL}/api/orders/v1/orders")"

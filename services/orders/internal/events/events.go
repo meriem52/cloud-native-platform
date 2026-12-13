@@ -15,9 +15,13 @@ import (
 
 // Stream and subjects shared with consumers (see docs/events).
 const (
-	StreamName          = "ORDERS"
-	SubjectOrderCreated = "orders.created"
-	TypeOrderCreated    = "shopflow.order.created.v1"
+	StreamName                = "ORDERS"
+	SubjectOrderCreated       = "orders.created"
+	TypeOrderCreated          = "shopflow.order.created.v1"
+	SubjectInventoryReserved  = "orders.inventory.reserved"
+	SubjectInventoryRejected  = "orders.inventory.rejected"
+	inventoryResultsDurable   = "orders-inventory-results"
+	inventoryResultsWildcards = "orders.inventory.*"
 )
 
 // Envelope is a CloudEvents-inspired wrapper for every event.
@@ -109,6 +113,20 @@ func Connect(ctx context.Context, url string) (*JetStreamPublisher, error) {
 	}
 	return &JetStreamPublisher{nc: nc, js: js}, nil
 }
+
+// PublishRaw publishes an encoded event with the given de-duplication ID (outbox relay).
+func (p *JetStreamPublisher) PublishRaw(ctx context.Context, subject, msgID string, payload []byte) error {
+	msg := nats.NewMsg(subject)
+	msg.Data = payload
+	msg.Header.Set("Content-Type", "application/json")
+	if _, err := p.js.PublishMsg(ctx, msg, jetstream.WithMsgID(msgID)); err != nil {
+		return fmt.Errorf("publish %s: %w", subject, err)
+	}
+	return nil
+}
+
+// JetStream exposes the JetStream context (used by consumers).
+func (p *JetStreamPublisher) JetStream() jetstream.JetStream { return p.js }
 
 // PublishOrderCreated publishes the event and waits for the JetStream ack.
 // The order ID is used as Nats-Msg-Id so that retries are de-duplicated by the server.

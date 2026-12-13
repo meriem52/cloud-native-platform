@@ -27,6 +27,18 @@ const maxItems = 50
 // ErrNotFound is returned when an order does not exist.
 var ErrNotFound = errors.New("order not found")
 
+// ErrInvalidTransition is returned when a status change is not allowed.
+var ErrInvalidTransition = errors.New("invalid status transition")
+
+// CanTransition reports whether an order may move from one status to another.
+// Re-applying the current status is allowed so that redelivered events are idempotent.
+func CanTransition(from, to Status) bool {
+	if from == to {
+		return true
+	}
+	return from == StatusPending && (to == StatusConfirmed || to == StatusRejected)
+}
+
 // Item is a line of an order.
 type Item struct {
 	SKU            string `json:"sku"`
@@ -134,6 +146,7 @@ type Repository interface {
 	Create(ctx context.Context, o Order) error
 	Get(ctx context.Context, id string) (Order, error)
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
+	UpdateStatus(ctx context.Context, id string, status Status) error
 }
 
 // MemoryRepository is a thread-safe in-memory Repository.
@@ -178,4 +191,20 @@ func (r *MemoryRepository) ListByCustomer(_ context.Context, customerID string) 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, nil
+}
+
+// UpdateStatus applies a status transition.
+func (r *MemoryRepository) UpdateStatus(_ context.Context, id string, status Status) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	o, ok := r.orders[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if !CanTransition(o.Status, status) {
+		return fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, o.Status, status)
+	}
+	o.Status = status
+	r.orders[id] = o
+	return nil
 }

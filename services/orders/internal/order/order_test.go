@@ -89,3 +89,27 @@ func TestMemoryRepository(t *testing.T) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
+
+func TestStatusTransitions(t *testing.T) {
+	ctx := context.Background()
+	repo := NewMemoryRepository()
+	o := NewOrder(validRequest(), time.Now())
+	_ = repo.Create(ctx, o)
+
+	if err := repo.UpdateStatus(ctx, o.ID, StatusConfirmed); err != nil {
+		t.Fatalf("pending -> confirmed: %v", err)
+	}
+	if err := repo.UpdateStatus(ctx, o.ID, StatusConfirmed); err != nil {
+		t.Fatalf("idempotent re-apply: %v", err)
+	}
+	if err := repo.UpdateStatus(ctx, o.ID, StatusRejected); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("confirmed -> rejected must fail, got %v", err)
+	}
+	if err := repo.UpdateStatus(ctx, "missing", StatusConfirmed); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	got, _ := repo.Get(ctx, o.ID)
+	if got.Status != StatusConfirmed {
+		t.Fatalf("status = %s", got.Status)
+	}
+}
