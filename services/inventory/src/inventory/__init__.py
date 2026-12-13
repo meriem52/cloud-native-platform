@@ -1,0 +1,1 @@
+"""ShopFlow inventory service."""

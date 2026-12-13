@@ -35,3 +35,4 @@ deploy/helm/**/charts/*.tgz
 .env
 .env.*
 !.env.example
+.coverage

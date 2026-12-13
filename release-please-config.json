@@ -49,6 +49,11 @@
       "component": "orders",
       "release-type": "go",
       "package-name": "orders"
+    },
+    "services/inventory": {
+      "component": "inventory",
+      "release-type": "python",
+      "package-name": "inventory"
     }
   }
 }

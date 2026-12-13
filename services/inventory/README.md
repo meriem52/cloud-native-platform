@@ -1,0 +1,42 @@
+# Service `inventory`
+
+Gestion des stocks et des réservations de ShopFlow, en Python 3.12 avec FastAPI.
+
+## Endpoints
+
+| Méthode | Chemin | Description |
+| --- | --- | --- |
+| GET | `/v1/stock/{sku}` | Niveau de stock (`on_hand`, `reserved`, `available`) |
+| PUT | `/v1/stock/{sku}` | Définit le stock physique (refusé s'il passe sous le réservé) |
+| POST | `/v1/reservations` | Réserve toutes les lignes d'une commande, ou aucune (409 avec le détail des manques) |
+| DELETE | `/v1/reservations/{order_id}` | Libère une réservation (annulation de commande) |
+| GET | `/healthz`, `/readyz` | Probes Kubernetes |
+
+La documentation interactive OpenAPI est servie sur `/docs`.
+
+## Garanties
+
+- **Tout ou rien** : une réservation ne modifie le stock que si toutes les lignes sont disponibles.
+- **Idempotence** : rejouer la même réservation (même `order_id`) renvoie `200` sans réserver deux fois,
+  ce qui rend sûrs les retries et la consommation d'événements « at-least-once » (phase J07).
+- **Concurrence** : opérations protégées par un verrou, aucune survente possible en mémoire partagée.
+
+## Configuration
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `INVENTORY_PORT` | `8080` | Port HTTP |
+| `INVENTORY_LOG_LEVEL` | `info` | Niveau de log uvicorn |
+| `INVENTORY_SEED_DEMO_DATA` | `true` | Charge un stock de démonstration |
+
+## Qualité
+
+`ruff` (lint + format, règles de sécurité Bandit incluses), `mypy --strict` et `pytest` avec couverture
+(95 %).
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy src && pytest --cov=inventory
+python -m inventory.main
+```
