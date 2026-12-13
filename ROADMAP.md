@@ -1,0 +1,97 @@
+# Feuille de route
+
+Chaque ligne est un incrément livrable en une journée : un commit (ou une petite série de commits) qui
+apporte une capacité réelle, testée et documentée. Une case cochée signifie que l'incrément est sur `main`
+et que la CI est verte.
+
+Légende des phases : **P0** fondations · **P1** microservices · **P2** conteneurs & CI · **P3** Kubernetes local ·
+**P4** infrastructure AWS (Terraform) · **P5** GitOps · **P6** observabilité · **P7** sécurité & supply chain ·
+**P8** fiabilité & delivery progressif · **P9** plateforme développeur & FinOps.
+
+## P0 — Fondations
+
+- [x] J01 — Squelette du monorepo, conventions, ADR 0001, feuille de route, CI d'hygiène (yamllint, markdownlint, actionlint, gitleaks), pre-commit
+- [ ] J02 — Conventional Commits : commitlint en CI, release-please pour le CHANGELOG et le versionnage sémantique par service
+
+## P1 — Microservices (domaine : plateforme de commandes « ShopFlow »)
+
+- [ ] J03 — Service `catalog` (Go) : API REST produits, healthchecks `/healthz` `/readyz`, config 12-factor, tests unitaires
+- [ ] J04 — Service `orders` (Go) : création/lecture de commandes, validation, tests table-driven, contrat OpenAPI
+- [ ] J05 — Service `inventory` (Python FastAPI) : réservation de stock, tests pytest, typage mypy
+- [ ] J06 — Persistance PostgreSQL pour `orders` (migrations golang-migrate, repository pattern, tests d'intégration testcontainers)
+- [ ] J07 — Messagerie asynchrone NATS JetStream : événement `OrderCreated` publié par `orders`, consommé par `inventory`
+- [ ] J08 — `gateway` : reverse proxy Go avec rate limiting, timeouts, propagation de `X-Request-ID`
+- [ ] J09 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
+
+## P2 — Conteneurs & CI/CD
+
+- [ ] J10 — Dockerfiles multi-stage distroless/non-root pour chaque service, `.dockerignore`, hadolint
+- [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
+- [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
+- [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)
+- [ ] J14 — Workflows réutilisables (`workflow_call`) et composite actions internes pour factoriser la CI
+
+## P3 — Kubernetes local
+
+- [ ] J15 — Cluster `kind` scriptable (Makefile) avec ingress-nginx et registre local
+- [ ] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
+- [ ] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
+- [ ] J18 — Validation des manifests : kubeconform + kube-score en CI
+- [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
+
+## P4 — Infrastructure AWS avec Terraform
+
+- [ ] J20 — Bootstrap du backend Terraform (S3 + verrou natif S3, KMS), structure `modules/` vs `envs/`
+- [ ] J21 — Module `network` : VPC multi-AZ, sous-réseaux publics/privés, NAT, VPC endpoints
+- [ ] J22 — Module `eks` : cluster EKS, managed node groups + Karpenter, add-ons, accès via EKS Access Entries
+- [ ] J23 — Module `data` : RDS PostgreSQL (Multi-AZ, chiffrement, Performance Insights), Secrets Manager
+- [ ] J24 — Pod Identity / IRSA pour les services, politiques IAM au moindre privilège
+- [ ] J25 — CI Terraform : fmt, validate, tflint, Checkov, `plan` commenté sur les PR via OIDC GitHub → AWS (sans clés)
+- [ ] J26 — Infracost sur les PR Terraform et tests de modules avec `terraform test`
+
+## P5 — GitOps
+
+- [ ] J27 — Bootstrap Argo CD (Helm) et pattern app-of-apps
+- [ ] J28 — ApplicationSets par environnement et par service, sync waves et hooks
+- [ ] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
+- [ ] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, ingress, metrics-server
+
+## P6 — Observabilité
+
+- [ ] J31 — Instrumentation OpenTelemetry des services (traces, métriques, logs corrélés)
+- [ ] J32 — OpenTelemetry Collector (agent DaemonSet + gateway), pipelines et sampling tail-based
+- [ ] J33 — kube-prometheus-stack : Prometheus, Alertmanager, ServiceMonitors des services
+- [ ] J34 — Grafana : dashboards as code (RED par service, USE par nœud), provisioning GitOps
+- [ ] J35 — Loki (logs) et Tempo (traces) avec corrélation logs ↔ traces ↔ métriques (exemplars)
+- [ ] J36 — SLO as code avec Sloth : SLO de disponibilité et latence, alertes multi-burn-rate
+- [ ] J37 — Runbooks liés aux alertes et routage Alertmanager
+
+## P7 — Sécurité & supply chain
+
+- [ ] J38 — Scan des images et IaC avec Trivy en CI (SARIF dans GitHub Security)
+- [ ] J39 — SBOM (Syft, CycloneDX) et signature des images avec Cosign keyless (OIDC)
+- [ ] J40 — Attestations de provenance SLSA niveau 3 (slsa-github-generator)
+- [ ] J41 — Policy-as-code Kyverno : images signées obligatoires, non-root, limites de ressources, registres autorisés
+- [ ] J42 — Tests de politiques (Kyverno CLI) et conftest/OPA sur Terraform en CI
+- [ ] J43 — External Secrets Operator branché sur AWS Secrets Manager
+- [ ] J44 — NetworkPolicies zero-trust par défaut et Pod Security Standards `restricted`
+- [ ] J45 — Détection runtime avec Falco et règles personnalisées
+- [ ] J46 — Dependabot/Renovate, OpenSSF Scorecard et durcissement des workflows (permissions minimales, actions épinglées par SHA)
+
+## P8 — Fiabilité & delivery progressif
+
+- [ ] J47 — Argo Rollouts : déploiement canary piloté par l'analyse Prometheus
+- [ ] J48 — Tests de charge k6 en CI avec seuils liés aux SLO
+- [ ] J49 — Chaos engineering avec Chaos Mesh (pannes de pods, latence réseau) et expériences documentées
+- [ ] J50 — Sauvegarde et restauration avec Velero, plan de reprise documenté (RPO/RTO)
+- [ ] J51 — Autoscaling avancé : KEDA sur la file NATS, Karpenter consolidation
+- [ ] J52 — Environnements éphémères de preview par PR (namespace + Argo CD ApplicationSet PR generator)
+
+## P9 — Plateforme développeur & FinOps
+
+- [ ] J53 — Catalogue Backstage : `catalog-info.yaml` pour chaque service, TechDocs
+- [ ] J54 — Template de scaffolding (golden path) pour créer un nouveau microservice
+- [ ] J55 — Crossplane : provisionnement self-service d'une base de données via une Claim Kubernetes
+- [ ] J56 — FinOps : OpenCost, labels de coûts, dashboard coût par équipe/service
+- [ ] J57 — Multi-cluster : cluster de staging enregistré dans Argo CD, promotion inter-environnements
+- [ ] J58 — Documentation d'architecture finale (C4, ADR consolidés), guide de démonstration et vidéo/captures

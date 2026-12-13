@@ -1,0 +1,8 @@
+# Architecture Decision Records
+
+Format : un fichier `NNNN-titre-court.md` par décision, avec les sections Contexte, Décision, Conséquences.
+Une décision remplacée n'est pas supprimée : son statut passe à « remplacé par ADR NNNN ».
+
+| N° | Titre | Statut |
+| --- | --- | --- |
+| [0001](0001-monorepo-et-stack.md) | Monorepo et choix de la stack | accepté |
