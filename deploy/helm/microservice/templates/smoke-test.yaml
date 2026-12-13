@@ -1,0 +1,55 @@
+{{- if .Values.smokeTest.enabled }}
+{{- $fullname := include "microservice.fullname" . }}
+# Hook PostSync (Argo CD) / post-install,post-upgrade (Helm) : la synchro n'est
+# déclarée réussie que si le service répond sur sa sonde de readiness via son Service.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-smoke-test" $fullname | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "microservice.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.smokeTest.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.smokeTest.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        shopflow.io/smoke-test: {{ $fullname | quote }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: smoke-test
+          image: {{ .Values.smokeTest.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --fail
+            - --silent
+            - --show-error
+            - --retry
+            - "10"
+            - --retry-all-errors
+            - --retry-delay
+            - "3"
+            - --max-time
+            - "5"
+            - {{ printf "http://%s:%v%s" $fullname .Values.service.port .Values.probes.readiness.path | quote }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+              ephemeral-storage: 8Mi
+            limits:
+              memory: 32Mi
+              ephemeral-storage: 16Mi
+{{- end }}

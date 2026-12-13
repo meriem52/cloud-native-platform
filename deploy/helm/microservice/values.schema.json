@@ -54,6 +54,16 @@
     "service": {
       "type": "object",
       "properties": {"type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]}, "port": {"type": "integer"}}
+    },
+    "smokeTest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {"type": "string", "minLength": 1, "not": {"pattern": ":latest$"}},
+        "backoffLimit": {"type": "integer", "minimum": 0, "maximum": 5},
+        "activeDeadlineSeconds": {"type": "integer", "minimum": 10}
+      }
     }
   }
 }

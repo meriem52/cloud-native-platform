@@ -1,0 +1,54 @@
+name: Tilt
+
+# Exécute la boucle de dev interne comme un développeur : kind + `tilt ci` construit les
+# images, déploie les dépendances et les 4 services, et attend que tout soit prêt.
+
+on:
+  pull_request:
+    paths: ["Tiltfile", "deploy/dev/**", "deploy/helm/**", "services/**", "scripts/kind-*.sh", ".github/workflows/tilt.yml"]
+  push:
+    branches: [main]
+    paths: ["Tiltfile", "deploy/dev/**", "deploy/helm/**", "services/**", "scripts/kind-*.sh", ".github/workflows/tilt.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TILT_VERSION: 0.38.0
+  KIND_VERSION: v0.30.0
+
+jobs:
+  tilt-ci:
+    name: tilt ci on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Install kind and Tilt
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/kind" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          curl -sSfL "https://github.com/tilt-dev/tilt/releases/download/v${TILT_VERSION}/tilt.${TILT_VERSION}.linux.x86_64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" tilt
+          sudo install -m 0755 "$RUNNER_TEMP/tilt" /usr/local/bin/tilt
+          tilt version
+      - name: Create cluster (scripts/kind-up.sh)
+        run: ./scripts/kind-up.sh
+      - name: tilt ci
+        run: tilt ci --timeout 15m
+      - name: End-to-end smoke test (gateway -> catalog, orders, inventory)
+        run: |
+          kubectl -n shopflow-dev port-forward svc/gateway 8080:80 >/tmp/pf.log 2>&1 &
+          BASE_URL=http://localhost:8080 ./scripts/smoke-test.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true

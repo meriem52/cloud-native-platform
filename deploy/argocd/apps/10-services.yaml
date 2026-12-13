@@ -1,0 +1,82 @@
+# Une Application par (environnement × service). Les services sont découverts dans
+# deploy/helm/values/<service> : ajouter un dossier suffit à déployer un nouveau service.
+# - dev  : synchro automatique, prune et self-heal, hook PostSync de smoke test ;
+# - prod : synchro manuelle (promotion explicite), pas de prune automatique.
+# Les sync waves ordonnent le déploiement : services métier d'abord, gateway en dernier.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: shopflow-services
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - env: dev
+                  autoSync: true
+                  smokeTest: true
+                - env: prod
+                  autoSync: false
+                  smokeTest: false
+          - git:
+              repoURL: https://github.com/meriem52/cloud-native-platform.git
+              revision: HEAD
+              directories:
+                - path: deploy/helm/values/*
+  template:
+    metadata:
+      name: "{{ .path.basename }}-{{ .env }}"
+      labels:
+        app.kubernetes.io/part-of: shopflow
+        shopflow.io/env: "{{ .env }}"
+        shopflow.io/service: "{{ .path.basename }}"
+      annotations:
+        argocd.argoproj.io/sync-wave: '{{ get (dict "gateway" "2" "orders" "1") .path.basename | default "0" }}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: shopflow
+      source:
+        repoURL: https://github.com/meriem52/cloud-native-platform.git
+        targetRevision: HEAD
+        path: deploy/helm/microservice
+        helm:
+          releaseName: "{{ .path.basename }}"
+          valueFiles:
+            - "../values/{{ .path.basename }}/values.yaml"
+            - "../values/{{ .path.basename }}/values-{{ .env }}.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "shopflow-{{ .env }}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - PruneLast=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+      revisionHistoryLimit: 10
+  # Champs non textuels (booléens, blocs optionnels) : posés par templatePatch.
+  templatePatch: |
+    spec:
+      source:
+        helm:
+          valuesObject:
+            smokeTest:
+              enabled: {{ .smokeTest }}
+      {{- if .autoSync }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+      {{- end }}

@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap lint lint-yaml lint-md lint-actions secrets up down logs smoke kind-up kind-down kind-load
+.PHONY: help bootstrap lint lint-yaml lint-md lint-actions secrets up down logs smoke kind-up kind-down kind-load dev dev-ci
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -44,3 +44,9 @@ kind-load: ## Construit et pousse les images des services dans le registre du cl
 
 kind-down: ## Supprime le cluster kind et le registre local
 	./scripts/kind-down.sh
+
+dev: ## Boucle de dev interne sur kind avec Tilt (rebuild + redeploy à chaque modification)
+	tilt up
+
+dev-ci: ## Exécute la boucle Tilt en mode CI (build, déploiement, attente de readiness)
+	tilt ci --timeout 15m

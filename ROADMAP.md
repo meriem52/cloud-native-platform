@@ -39,7 +39,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J16 — Chart Helm générique `microservice` (Deployment, Service, HPA, PDB, ServiceAccount, probes, securityContext)
 - [x] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
 - [x] J18 — Validation des manifests : kubeconform + kube-score en CI
-- [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
+- [x] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
 - [x] J19b — Jenkins sur kind via le chart Helm officiel, JCasC en ConfigMap, agents Kubernetes éphémères (pod templates par langage)
 
 ## P4 — Infrastructure AWS avec Terraform
@@ -54,9 +54,9 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 ## P5 — GitOps
 
-- [ ] J27 — Bootstrap Argo CD (Helm) et pattern app-of-apps
-- [ ] J28 — ApplicationSets par environnement et par service, sync waves et hooks
-- [ ] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
+- [x] J27 — Bootstrap Argo CD (Helm) et pattern app-of-apps
+- [x] J28 — ApplicationSets par environnement et par service, sync waves et hooks
+- [x] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
 - [ ] J29b — Jenkins shared library (étapes réutilisables build/scan/promote) et pipeline de promotion GitOps déclenché par tag
 - [ ] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, ingress, metrics-server
 

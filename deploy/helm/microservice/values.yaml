@@ -112,6 +112,13 @@ networkPolicy:
   # Destinations autorisées en sortie, en plus du DNS.
   egressTo: []
 
+# Hook de smoke test exécuté après chaque synchro Argo CD (PostSync) ou release Helm.
+smokeTest:
+  enabled: false
+  image: curlimages/curl:8.11.1
+  backoffLimit: 1
+  activeDeadlineSeconds: 120
+
 terminationGracePeriodSeconds: 30
 # Laisse le temps aux endpoints d'être retirés avant SIGTERM.
 preStopSleepSeconds: 5

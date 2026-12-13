@@ -1,0 +1,97 @@
+name: Argo CD
+
+# Valide les manifestes GitOps puis installe Argo CD sur kind et vérifie que l'app-of-apps
+# génère bien une Application par (environnement × service), avec les bonnes politiques.
+
+on:
+  pull_request:
+    paths: ["deploy/argocd/**", "deploy/helm/values/**", "scripts/argocd-up.sh", ".github/workflows/argocd.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/argocd/**", "deploy/helm/values/**", "scripts/argocd-up.sh", ".github/workflows/argocd.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KUBECONFORM_VERSION: v0.7.0
+
+jobs:
+  validate:
+    name: kubeconform (CRD Argo CD)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" kubeconform
+          sudo install -m 0755 "$RUNNER_TEMP/kubeconform" /usr/local/bin/kubeconform
+      - name: Validate manifests
+        env:
+          CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
+        run: |
+          kubeconform -strict -summary -schema-location default \
+            -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            deploy/argocd/root.yaml deploy/argocd/apps/
+
+  kind:
+    name: app-of-apps on kind
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: argocd
+          version: v0.30.0
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Install Argo CD and the root Application
+        run: ./scripts/argocd-up.sh
+      - name: Root Application is Synced and Healthy
+        run: |
+          kubectl -n argocd wait application/shopflow-root \
+            --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n argocd wait application/shopflow-root \
+            --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
+          kubectl -n argocd get appproject shopflow
+      - name: ApplicationSet generates one Application per environment and service
+        run: |
+          services=$(find deploy/helm/values -mindepth 1 -maxdepth 1 -type d | wc -l)
+          expected=$((services * 2))
+          for _ in $(seq 1 60); do
+            count=$(kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow --no-headers 2>/dev/null | wc -l)
+            [ "$count" -eq "$expected" ] && break
+            sleep 5
+          done
+          kubectl -n argocd get applications -L shopflow.io/env,shopflow.io/service
+          test "$count" -eq "$expected"
+      - name: Policies per environment (auto-sync dev, manual prod, waves)
+        run: |
+          get() { kubectl -n argocd get application "$1" -o jsonpath="$2"; }
+          test "$(get catalog-dev '{.spec.syncPolicy.automated.selfHeal}')" = "true"
+          test -z "$(get catalog-prod '{.spec.syncPolicy.automated}')"
+          test "$(get gateway-dev '{.metadata.annotations.argocd\.argoproj\.io/sync-wave}')" = "2"
+          test "$(get orders-dev '{.metadata.annotations.argocd\.argoproj\.io/sync-wave}')" = "1"
+          test "$(get catalog-dev '{.metadata.annotations.argocd\.argoproj\.io/sync-wave}')" = "0"
+          test "$(get catalog-dev '{.spec.source.helm.valuesObject.smokeTest.enabled}')" = "true"
+          test "$(get catalog-prod '{.spec.source.helm.valuesObject.smokeTest.enabled}')" = "false"
+          test "$(get catalog-dev '{.spec.destination.namespace}')" = "shopflow-dev"
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n argocd get applications,applicationsets,appprojects -o wide || true
+          kubectl -n argocd get application shopflow-root -o yaml || true
+          kubectl -n argocd get applicationset shopflow-services -o yaml || true
+          kubectl -n argocd logs deploy/argocd-applicationset-controller --tail=100 || true
+          kubectl -n argocd logs statefulset/argocd-application-controller --tail=100 || true
