@@ -83,6 +83,13 @@ make smoke       # test de bout en bout : commande -> événement -> réservatio
 make down
 ```
 
+## Images publiées
+
+Chaque merge sur `main` publie les images multi-architecture (`linux/amd64`, `linux/arm64`) sur GHCR,
+avec SBOM et attestation de provenance BuildKit :
+`ghcr.io/meriem52/shopflow-<service>:<sha>` et `:main`. Les tags de release (`orders-v1.2.3`)
+produisent aussi `:1.2.3` et `:1.2`.
+
 ## Décisions d'architecture
 
 Les choix structurants sont consignés dans [`docs/adr`](docs/adr). Point de départ :
