@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap lint lint-yaml lint-md lint-actions secrets up down logs smoke
+.PHONY: help bootstrap lint lint-yaml lint-md lint-actions secrets up down logs smoke kind-up kind-down kind-load
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -35,3 +35,12 @@ logs: ## Suit les logs de la stack locale
 
 smoke: ## Lance le smoke test de bout en bout contre la stack locale
 	./scripts/smoke-test.sh
+
+kind-up: ## Crée le cluster kind local (registre localhost:5001 + ingress-nginx)
+	./scripts/kind-up.sh
+
+kind-load: ## Construit et pousse les images des services dans le registre du cluster
+	./scripts/kind-load.sh
+
+kind-down: ## Supprime le cluster kind et le registre local
+	./scripts/kind-down.sh

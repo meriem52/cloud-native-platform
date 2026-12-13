@@ -1,0 +1,50 @@
+name: Kubernetes
+
+# Crée le cluster kind de développement avec les scripts du dépôt et vérifie qu'il est utilisable :
+# nœuds prêts, ingress-nginx disponible, images des services poussées dans le registre local.
+
+on:
+  pull_request:
+    paths: ["deploy/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kind:
+    name: kind cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kind
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          kind version
+      - name: Create cluster (scripts/kind-up.sh)
+        run: ./scripts/kind-up.sh
+      - name: Script is idempotent
+        run: ./scripts/kind-up.sh
+      - name: Nodes and ingress are ready
+        run: |
+          kubectl wait --for=condition=Ready nodes --all --timeout=120s
+          test "$(kubectl get nodes --no-headers | wc -l)" -eq 3
+          kubectl -n ingress-nginx get deploy ingress-nginx-controller
+      - name: Images are pulled from the local registry
+        run: |
+          ./scripts/kind-load.sh catalog
+          kubectl create deployment catalog --image=localhost:5001/shopflow-catalog:dev --port=8080
+          kubectl rollout status deployment/catalog --timeout=120s
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true
