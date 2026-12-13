@@ -49,3 +49,8 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy src && pytest --cov=inventory
 python -m inventory.main
 ```
+
+## Image de conteneur
+
+Build multi-stage : dépendances installées dans un virtualenv à l'étape de build, recopié seul dans une
+image `python:3.12-slim` exécutée avec l'UID 10001 (aucun compilateur ni cache pip dans l'image finale).

@@ -35,3 +35,12 @@ go test -race -cover ./...
 go run ./cmd/catalog
 curl localhost:8080/v1/products
 ```
+
+## Image de conteneur
+
+Build multi-stage : compilation statique (`CGO_ENABLED=0`, `-trimpath`, symboles retirés) puis image
+`distroless/static` exécutée en utilisateur `nonroot`, sans shell ni gestionnaire de paquets (~15 Mo).
+
+```bash
+docker build -t shopflow/catalog:dev --build-arg VERSION=0.1.0 .
+```

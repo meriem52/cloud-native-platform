@@ -18,6 +18,9 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/gateway/internal/ratelimit"
 )
 
+// version is injected at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -30,7 +33,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "gateway")
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "gateway", "version", version)
 
 	transport := &http.Transport{
 		Proxy:                 nil,
