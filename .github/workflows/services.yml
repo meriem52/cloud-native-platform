@@ -1,0 +1,96 @@
+name: Services
+
+# Détecte les services modifiés et ne lance que leurs pipelines (matrice dynamique), via des
+# workflows réutilisables par langage. Le job `services-ok` sert de check unique pour la
+# protection de branche.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: detect changed services
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.matrix.outputs.go }}
+      python: ${{ steps.matrix.outputs.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: ['.github/workflows/services.yml', '.github/workflows/_*-service.yml', '.golangci.yml']
+            catalog: ['services/catalog/**']
+            orders: ['services/orders/**']
+            gateway: ['services/gateway/**']
+            inventory: ['services/inventory/**']
+      - name: Build matrices
+        id: matrix
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          changed = set(json.loads(os.environ["CHANGES"]))
+          go = ["catalog", "orders", "gateway"]
+          python = ["inventory"]
+          everything = "shared" in changed
+          print("go=" + json.dumps([s for s in go if everything or s in changed]))
+          print("python=" + json.dumps([s for s in python if everything or s in changed]))
+          PY
+          cat "$GITHUB_OUTPUT"
+
+  go:
+    name: go
+    needs: changes
+    if: needs.changes.outputs.go != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.go) }}
+    uses: ./.github/workflows/_go-service.yml
+    with:
+      service: ${{ matrix.service }}
+      integration: ${{ matrix.service == 'orders' }}
+
+  python:
+    name: python
+    needs: changes
+    if: needs.changes.outputs.python != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.python) }}
+    uses: ./.github/workflows/_python-service.yml
+    with:
+      service: ${{ matrix.service }}
+
+  services-ok:
+    name: services-ok
+    needs: [changes, go, python]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: ${RESULTS}"
+          for r in ${RESULTS}; do
+            case "$r" in success|skipped) ;; *) echo "a required job ended with: $r"; exit 1;; esac
+          done
