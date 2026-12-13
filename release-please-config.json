@@ -54,6 +54,11 @@
       "component": "inventory",
       "release-type": "python",
       "package-name": "inventory"
+    },
+    "services/gateway": {
+      "component": "gateway",
+      "release-type": "go",
+      "package-name": "gateway"
     }
   }
 }
