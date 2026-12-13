@@ -44,6 +44,11 @@
       "component": "catalog",
       "release-type": "go",
       "package-name": "catalog"
+    },
+    "services/orders": {
+      "component": "orders",
+      "release-type": "go",
+      "package-name": "orders"
     }
   }
 }

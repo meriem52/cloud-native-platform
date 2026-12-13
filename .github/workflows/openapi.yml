@@ -1,0 +1,23 @@
+name: OpenAPI contracts
+
+on:
+  pull_request:
+    paths: ["services/*/api/**", ".spectral.yaml", ".github/workflows/openapi.yml"]
+  push:
+    branches: [main]
+    paths: ["services/*/api/**", ".spectral.yaml", ".github/workflows/openapi.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  spectral:
+    name: Lint OpenAPI (Spectral)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npx --yes @stoplight/spectral-cli@6 lint --fail-severity=warn services/*/api/openapi.yaml

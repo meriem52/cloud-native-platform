@@ -1,0 +1,122 @@
+openapi: 3.1.0
+info:
+  title: ShopFlow Orders API
+  version: 0.1.0
+  description: Création et consultation des commandes clients.
+tags:
+  - name: orders
+    description: Cycle de vie des commandes
+servers:
+  - url: http://localhost:8080
+paths:
+  /v1/orders:
+    post:
+      operationId: createOrder
+      summary: Créer une commande
+      description: Valide la commande, calcule son total et la crée au statut PENDING.
+      tags: [orders]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateOrderRequest"}
+      responses:
+        "201":
+          description: Commande créée
+          headers:
+            Location: {schema: {type: string}, description: URL de la commande}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+    get:
+      operationId: listOrders
+      summary: Lister les commandes d'un client
+      description: Retourne les commandes d'un client triées de la plus récente à la plus ancienne.
+      tags: [orders]
+      parameters:
+        - name: customer_id
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Commandes du client, de la plus récente à la plus ancienne
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Order"}
+        "400": {$ref: "#/components/responses/Problem"}
+  /v1/orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Lire une commande
+      description: Retourne une commande par son identifiant.
+      tags: [orders]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Commande
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+        "404": {$ref: "#/components/responses/Problem"}
+components:
+  responses:
+    Problem:
+      description: Erreur
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Item:
+      type: object
+      required: [sku, quantity, unit_price_cents]
+      additionalProperties: false
+      properties:
+        sku: {type: string, minLength: 1}
+        quantity: {type: integer, minimum: 1, maximum: 1000}
+        unit_price_cents: {type: integer, minimum: 1}
+    CreateOrderRequest:
+      type: object
+      required: [customer_id, currency, items]
+      additionalProperties: false
+      properties:
+        customer_id: {type: string, minLength: 1}
+        currency: {type: string, minLength: 3, maxLength: 3, examples: [EUR]}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: "#/components/schemas/Item"}
+    Order:
+      type: object
+      required: [id, customer_id, currency, items, total_cents, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        customer_id: {type: string}
+        currency: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Item"}
+        total_cents: {type: integer}
+        status: {type: string, enum: [PENDING, CONFIRMED, REJECTED]}
+        created_at: {type: string, format: date-time}
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        details:
+          type: array
+          items: {type: string}

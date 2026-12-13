@@ -1,4 +1,5 @@
 {
   ".": "0.1.0",
-  "services/catalog": "0.1.0"
+  "services/catalog": "0.1.0",
+  "services/orders": "0.1.0"
 }
