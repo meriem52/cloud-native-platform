@@ -29,7 +29,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J10 — `docker compose` de dev local complet (services + Postgres + NATS) et tests end-to-end smoke
 - [ ] J11 — CI GitHub Actions par service avec détection des chemins modifiés (matrice dynamique), cache Go/pip
 - [ ] J12 — Lint & qualité : golangci-lint, ruff, couverture de tests publiée en artefact
-- [ ] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)
+- [x] J13 — Build & push des images vers GHCR avec tags SemVer + SHA, buildx multi-arch (amd64/arm64)
 - [ ] J14 — Workflows réutilisables (`workflow_call`) et composite actions internes pour factoriser la CI
 
 ## P3 — Kubernetes local
