@@ -49,8 +49,8 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [ ] J22 — Module `eks` : cluster EKS, managed node groups + Karpenter, add-ons, accès via EKS Access Entries
 - [ ] J23 — Module `data` : RDS PostgreSQL (Multi-AZ, chiffrement, Performance Insights), Secrets Manager
 - [ ] J24 — Pod Identity / IRSA pour les services, politiques IAM au moindre privilège
-- [ ] J25 — CI Terraform : fmt, validate, tflint, Checkov, `plan` commenté sur les PR via OIDC GitHub → AWS (sans clés)
-- [ ] J26 — Infracost sur les PR Terraform et tests de modules avec `terraform test`
+- [x] J25 — CI Terraform : fmt, validate, tflint, Checkov, `plan` commenté sur les PR via OIDC GitHub → AWS (sans clés)
+- [x] J26 — Infracost sur les PR Terraform et tests de modules avec `terraform test`
 
 ## P5 — GitOps
 
