@@ -1,0 +1,82 @@
+name: Terraform
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugin-cache
+
+jobs:
+  static:
+    name: fmt, validate, tflint, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.4
+          terraform_wrapper: false
+      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: terraform-plugins-${{ hashFiles('infra/terraform/**/versions.tf', 'infra/terraform/bootstrap/main.tf') }}
+      - name: terraform fmt
+        run: terraform fmt -recursive -check -diff
+      - name: terraform validate (every root and module)
+        run: |
+          for dir in bootstrap envs/* modules/*; do
+            echo "::group::${dir}"
+            terraform -chdir="$dir" init -backend=false -input=false -no-color >/dev/null
+            terraform -chdir="$dir" validate -no-color
+            echo "::endgroup::"
+          done
+      - name: terraform test (modules, provider simulé)
+        run: |
+          for dir in modules/*; do
+            if [ -d "$dir/tests" ]; then
+              echo "::group::${dir}"
+              terraform -chdir="$dir" test -no-color
+              echo "::endgroup::"
+            fi
+          done
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.66.0
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          for dir in bootstrap envs/* modules/*; do
+            tflint --chdir="$dir" --config "$PWD/.tflint.hcl" --format compact
+          done
+
+  checkov:
+    name: Checkov (policy-as-code)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install checkov
+      - name: Checkov
+        run: checkov -d infra/terraform --framework terraform --compact --quiet --skip-download

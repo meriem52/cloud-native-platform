@@ -1,0 +1,2 @@
+bucket     = "shopflow-tfstate-<account-id>-eu-west-3"
+kms_key_id = "arn:aws:kms:eu-west-3:<account-id>:alias/shopflow-tfstate"

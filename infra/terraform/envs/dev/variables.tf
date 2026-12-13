@@ -1,0 +1,17 @@
+variable "region" {
+  description = "Région AWS."
+  type        = string
+  default     = "eu-west-3"
+}
+
+variable "cluster_name" {
+  description = "Nom du cluster EKS."
+  type        = string
+  default     = "shopflow-dev"
+}
+
+variable "azs" {
+  description = "Zones de disponibilité, figées pour que le réseau ne change pas si AWS en ajoute."
+  type        = list(string)
+  default     = ["eu-west-3a", "eu-west-3b", "eu-west-3c"]
+}
