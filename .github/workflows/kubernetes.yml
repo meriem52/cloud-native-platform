@@ -5,10 +5,10 @@ name: Kubernetes
 
 on:
   pull_request:
-    paths: ["deploy/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
   push:
     branches: [main]
-    paths: ["deploy/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
 
 permissions:
   contents: read
@@ -38,11 +38,27 @@ jobs:
           kubectl wait --for=condition=Ready nodes --all --timeout=120s
           test "$(kubectl get nodes --no-headers | wc -l)" -eq 3
           kubectl -n ingress-nginx get deploy ingress-nginx-controller
-      - name: Images are pulled from the local registry
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Build and push images to the local registry
+        run: ./scripts/kind-load.sh catalog gateway
+      - name: Deploy catalog and gateway with the Helm chart
         run: |
-          ./scripts/kind-load.sh catalog
-          kubectl create deployment catalog --image=localhost:5001/shopflow-catalog:dev --port=8080
-          kubectl rollout status deployment/catalog --timeout=120s
+          for svc in catalog gateway; do
+            helm upgrade --install "$svc" deploy/helm/microservice -n shopflow --create-namespace \
+              -f "deploy/helm/values/$svc/values.yaml" -f "deploy/helm/values/$svc/values-dev.yaml" \
+              --set image.repository="localhost:5001/shopflow-$svc" --set image.tag=dev \
+              --set ingress.host=localhost --wait --timeout 3m
+          done
+          kubectl -n shopflow get pods -o wide
+      - name: Request through ingress-nginx -> gateway -> catalog (NetworkPolicies applied)
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost/api/catalog/v1/products; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - name: Diagnostics on failure
         if: failure()
         run: |
