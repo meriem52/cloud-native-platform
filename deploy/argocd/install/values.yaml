@@ -1,0 +1,61 @@
+# Valeurs du chart argo-cd (oci://ghcr.io/argoproj/argo-helm/argo-cd).
+# Profil « plateforme de dev » : un réplica par composant, pas de Dex (comptes locaux),
+# TLS terminé par l'ingress, ApplicationSet et notifications activés.
+global:
+  domain: argocd.localhost
+
+configs:
+  params:
+    server.insecure: true
+  cm:
+    admin.enabled: true
+    exec.enabled: false
+    statusbadge.enabled: true
+    timeout.reconciliation: 120s
+    # Santé des Applications enfant : sans cela, les sync waves de l'app-of-apps
+    # n'attendent pas qu'une Application soit Healthy avant la vague suivante.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
+  rbac:
+    policy.default: role:readonly
+    scopes: "[groups]"
+
+dex:
+  enabled: false
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
+repoServer:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+applicationSet:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+redis:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 128Mi}

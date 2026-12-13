@@ -1,0 +1,55 @@
+suite: smoke test hook
+release:
+  name: catalog
+set:
+  nameOverride: catalog
+templates:
+  - smoke-test.yaml
+  - networkpolicy.yaml
+tests:
+  - it: is disabled by default
+    template: smoke-test.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: is an Argo CD PostSync hook and a Helm post-install hook
+    template: smoke-test.yaml
+    set:
+      smokeTest.enabled: true
+    asserts:
+      - isKind: {of: Job}
+      - equal: {path: "metadata.annotations[\"argocd.argoproj.io/hook\"]", value: PostSync}
+      - equal: {path: "metadata.annotations[\"helm.sh/hook\"]", value: "post-install,post-upgrade"}
+  - it: calls the readiness probe through the Service
+    template: smoke-test.yaml
+    set:
+      smokeTest.enabled: true
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: "http://catalog:80/readyz"}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+  - it: opens the network policy to the hook pod only
+    template: networkpolicy.yaml
+    documentIndex: 0
+    set:
+      smokeTest.enabled: true
+      networkPolicy.enabled: true
+    asserts:
+      - equal:
+          path: "spec.ingress[1].from[0].podSelector.matchLabels[\"shopflow.io/smoke-test\"]"
+          value: catalog
+  - it: rejects a mutable latest image (schema)
+    template: smoke-test.yaml
+    set:
+      smokeTest.enabled: true
+      smokeTest.image: curlimages/curl:latest
+    asserts:
+      - failedTemplate: {}
+  - it: isolates the hook pod (egress to the service only)
+    template: networkpolicy.yaml
+    documentIndex: 1
+    set:
+      smokeTest.enabled: true
+      networkPolicy.enabled: true
+    asserts:
+      - equal: {path: "spec.podSelector.matchLabels[\"shopflow.io/smoke-test\"]", value: catalog}
+      - equal: {path: "spec.egress[1].to[0].podSelector.matchLabels[\"app.kubernetes.io/name\"]", value: catalog}

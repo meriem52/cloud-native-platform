@@ -16,7 +16,8 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
   svc="$(basename "$values_dir")"
   for env in dev prod; do
     helm template "$svc" "$CHART" --namespace shopflow --kube-version "$KUBE_VERSION" \
-      -f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml" > "${OUT}/${svc}-${env}.yaml"
+      -f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml" \
+      --set smokeTest.enabled=true > "${OUT}/${svc}-${env}.yaml"
   done
 done
 
