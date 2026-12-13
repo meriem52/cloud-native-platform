@@ -14,3 +14,6 @@
 - Aucun secret dans le dépôt : variables d'exemple dans `.env.example`, secrets réels via External Secrets.
 - Scopes de commit autorisés : voir `commitlint.config.mjs`. Un nouveau service ajoute son scope et son
   entrée dans `release-please-config.json`.
+- CI : `.github/workflows/services.yml` détecte les services modifiés et appelle les workflows
+  réutilisables `_go-service.yml` / `_python-service.yml`. Un nouveau service s'ajoute dans le filtre
+  `dorny/paths-filter` et dans la liste de son langage ; `services-ok` est le check à rendre obligatoire.
