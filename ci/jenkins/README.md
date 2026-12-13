@@ -46,3 +46,25 @@ docker compose -f ci/jenkins/compose.yaml up -d --build
 Le workflow GitHub Actions `Jenkins` construit le contrôleur, vérifie que l'accès anonyme est refusé,
 que JCasC a bien créé le job multibranche, puis valide le `Jenkinsfile` avec le linter déclaratif de
 Jenkins (`/pipeline-model-converter/validate`).
+
+## Jenkins sur Kubernetes (chart Helm officiel)
+
+[`kubernetes/values.yaml`](kubernetes/values.yaml) déploie le même modèle « as code » sur un cluster :
+
+- contrôleur sans exécuteur, configuré uniquement par JCasC en ConfigMaps (rechargées à chaud par
+  le sidecar), mot de passe admin lu dans un Secret créé hors chart ;
+- **agents éphémères** : pod templates `go` et `python` (non-root, seccomp, ressources bornées),
+  un pod par branche parallèle du pipeline, détruit à la fin ;
+- job multibranche `shopflow-k8s` qui exécute [`kubernetes/Jenkinsfile`](kubernetes/Jenkinsfile) ;
+- NetworkPolicy : seuls les pods agents étiquetés peuvent joindre le contrôleur.
+
+```bash
+kubectl create namespace jenkins
+kubectl -n jenkins create secret generic jenkins-admin \
+  --from-literal=jenkins-admin-user=admin --from-literal=jenkins-admin-password="$(openssl rand -base64 24)"
+helm repo add jenkins https://charts.jenkins.io
+helm upgrade --install jenkins jenkins/jenkins --version 5.15.9 -n jenkins -f ci/jenkins/kubernetes/values.yaml
+```
+
+En CI, le job « Jenkins on kind » installe le chart, vérifie JCasC puis lance un vrai build de la
+branche sur des agents Kubernetes et exige `SUCCESS`.

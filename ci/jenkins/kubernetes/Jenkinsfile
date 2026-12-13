@@ -1,0 +1,55 @@
+// Pipeline exécuté sur des agents Kubernetes éphémères (pod templates « go » et « python »
+// déclarés dans ci/jenkins/kubernetes/values.yaml). Chaque branche parallèle obtient son
+// propre pod, détruit à la fin du build.
+
+pipeline {
+  agent none
+
+  options {
+    timeout(time: 30, unit: 'MINUTES')
+    timestamps()
+    disableConcurrentBuilds(abortPrevious: true)
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  stages {
+    stage('Unit tests') {
+      parallel {
+        stage('Go services') {
+          agent { label 'go' }
+          steps {
+            container('go') {
+              sh '''
+                set -eu
+                for svc in catalog orders gateway; do
+                  echo "== ${svc}"
+                  (cd "services/${svc}" && go vet ./... && go test -race -count=1 ./...)
+                done
+              '''
+            }
+          }
+        }
+        stage('inventory') {
+          agent { label 'python' }
+          steps {
+            container('python') {
+              sh '''
+                set -eu
+                python -m venv /tmp/venv
+                /tmp/venv/bin/pip install -q "./services/inventory[dev]"
+                cd services/inventory
+                /tmp/venv/bin/python -m pytest -q --junitxml=/tmp/junit.xml
+                cp /tmp/junit.xml "${WORKSPACE}/inventory-junit.xml"
+              '''
+            }
+          }
+          post {
+            always {
+              junit allowEmptyResults: true, testResults: 'inventory-junit.xml'
+            }
+          }
+        }
+      }
+    }
+  }
+}

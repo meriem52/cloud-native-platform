@@ -1,0 +1,162 @@
+# Jenkins sur Kubernetes avec le chart officiel (https://charts.jenkins.io, chart « jenkins »).
+# Contrôleur configuré uniquement par JCasC (ConfigMaps rechargées à chaud par le sidecar),
+# agents éphémères : un pod par build, créé à partir d'un pod template par langage.
+controller:
+  admin:
+    # Secret créé hors chart (voir README) : aucun mot de passe dans Git ni dans les valeurs.
+    createSecret: false
+    existingSecret: jenkins-admin
+  # Plugins résolus au démarrage par jenkins-plugin-cli (dernières versions compatibles).
+  installPlugins:
+    - kubernetes
+    - workflow-aggregator
+    - git
+    - configuration-as-code
+    - job-dsl
+    - github-branch-source
+    - pipeline-model-definition
+    - pipeline-graph-view
+    - matrix-auth
+    - timestamper
+    - junit
+  installLatestPlugins: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      memory: 2Gi
+  javaOpts: >-
+    -XX:MaxRAMPercentage=70
+    -Djenkins.install.runSetupWizard=false
+  numExecutors: 0
+  JCasC:
+    defaultConfig: true
+    overwriteConfiguration: true
+    authorizationStrategy: |-
+      globalMatrix:
+        entries:
+          - user:
+              name: "${chart-admin-username}"
+              permissions: ["Overall/Administer"]
+          - group:
+              name: "authenticated"
+              permissions: ["Overall/Read", "Job/Read", "Job/Build"]
+    configScripts:
+      system-message: |
+        jenkins:
+          systemMessage: "ShopFlow CI sur Kubernetes : configuration JCasC (ci/jenkins/kubernetes), agents éphémères."
+      jobs: |
+        jobs:
+          - script: >
+              multibranchPipelineJob('shopflow-k8s') {
+                displayName('ShopFlow (agents Kubernetes)')
+                description('Tests des services sur des pods agents éphémères (ci/jenkins/kubernetes/Jenkinsfile).')
+                branchSources {
+                  branchSource {
+                    source {
+                      git {
+                        id('shopflow-k8s-git')
+                        remote('https://github.com/meriem52/cloud-native-platform.git')
+                        traits {
+                          gitBranchDiscovery()
+                        }
+                      }
+                    }
+                  }
+                }
+                factory {
+                  workflowBranchProjectFactory {
+                    scriptPath('ci/jenkins/kubernetes/Jenkinsfile')
+                  }
+                }
+                orphanedItemStrategy {
+                  discardOldItems {
+                    numToKeep(10)
+                  }
+                }
+              }
+  sidecars:
+    configAutoReload:
+      enabled: true
+
+agent:
+  # Le pod template par défaut (jnlp seul) n'est pas utilisé : chaque build choisit son langage.
+  disableDefaultAgent: true
+  podTemplates:
+    go: |
+      - name: go
+        label: go
+        idleMinutes: 0
+        yamlMergeStrategy: merge
+        yaml: |-
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+              seccompProfile:
+                type: RuntimeDefault
+        containers:
+          - name: go
+            image: golang:1.26-bookworm
+            command: "sleep"
+            args: "infinity"
+            ttyEnabled: false
+            resourceRequestCpu: "500m"
+            resourceRequestMemory: "512Mi"
+            resourceLimitMemory: "2Gi"
+            envVars:
+              - envVar:
+                  key: HOME
+                  value: /tmp
+              - envVar:
+                  key: GOCACHE
+                  value: /tmp/go-cache
+              - envVar:
+                  key: GOMODCACHE
+                  value: /tmp/go-mod
+              - envVar:
+                  key: GOFLAGS
+                  value: -buildvcs=false
+    python: |
+      - name: python
+        label: python
+        idleMinutes: 0
+        yamlMergeStrategy: merge
+        yaml: |-
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+              seccompProfile:
+                type: RuntimeDefault
+        containers:
+          - name: python
+            image: python:3.12-slim
+            command: "sleep"
+            args: "infinity"
+            ttyEnabled: false
+            resourceRequestCpu: "250m"
+            resourceRequestMemory: "256Mi"
+            resourceLimitMemory: "1Gi"
+            envVars:
+              - envVar:
+                  key: HOME
+                  value: /tmp
+              - envVar:
+                  key: PIP_DISABLE_PIP_VERSION_CHECK
+                  value: "1"
+
+persistence:
+  size: 4Gi
+
+networkPolicy:
+  enabled: true
+  internalAgents:
+    allowed: true
+    podLabels:
+      jenkins/jenkins-jenkins-agent: "true"

@@ -40,7 +40,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J17 — Values par service et par environnement (dev/staging/prod), `helm lint` + `helm unittest` en CI
 - [x] J18 — Validation des manifests : kubeconform + kube-score en CI
 - [ ] J19 — Boucle de dev interne avec Tilt (live reload sur kind)
-- [ ] J19b — Jenkins sur kind via le chart Helm officiel, JCasC en ConfigMap, agents Kubernetes éphémères (pod templates par langage)
+- [x] J19b — Jenkins sur kind via le chart Helm officiel, JCasC en ConfigMap, agents Kubernetes éphémères (pod templates par langage)
 
 ## P4 — Infrastructure AWS avec Terraform
 
