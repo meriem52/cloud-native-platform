@@ -1,0 +1,26 @@
+# Application racine (pattern app-of-apps) : Argo CD se pilote lui-même depuis Git.
+# Tout ce qui est sous deploy/argocd/apps est réconcilié ; ajouter un fichier suffit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shopflow-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/meriem52/cloud-native-platform.git
+    targetRevision: HEAD
+    path: deploy/argocd/apps
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

@@ -1,0 +1,40 @@
+# Périmètre ShopFlow : un seul dépôt source, uniquement les namespaces shopflow-*,
+# aucune ressource cluster hormis les Namespaces. Les rôles CI ne peuvent que synchroniser.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shopflow
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Microservices ShopFlow
+  sourceRepos:
+    - https://github.com/meriem52/cloud-native-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: shopflow-*
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+  orphanedResources:
+    warn: true
+  roles:
+    - name: ci
+      description: Synchronisation depuis la CI, sans droit de modification
+      policies:
+        - p, proj:shopflow:ci, applications, get, shopflow/*, allow
+        - p, proj:shopflow:ci, applications, sync, shopflow/*, allow
+  syncWindows:
+    # Pas de synchronisation automatique de la prod le week-end ; manuelle toujours possible.
+    - kind: deny
+      schedule: "0 0 * * 6"
+      duration: 48h
+      applications: ["*-prod"]
+      manualSync: true
+      timeZone: Europe/Paris
