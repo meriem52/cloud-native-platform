@@ -78,6 +78,9 @@ sont listés dans la documentation de la phase concernée.
 make help        # liste les cibles disponibles
 make bootstrap   # installe les hooks pre-commit
 make lint        # lance toutes les vérifications locales
+make up          # démarre gateway, catalog, orders, inventory, PostgreSQL et NATS
+make smoke       # test de bout en bout : commande -> événement -> réservation de stock
+make down
 ```
 
 ## Décisions d'architecture
