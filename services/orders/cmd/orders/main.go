@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -39,19 +40,63 @@ func run() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).
 		With("service", "orders", "version", version)
 
-	repo, closeRepo, err := newRepository(cfg, logger)
-	if err != nil {
-		return err
-	}
-	defer closeRepo()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	publisher, closePublisher, err := newPublisher(cfg, logger)
-	if err != nil {
-		return err
+	// Storage: PostgreSQL (with transactional outbox) or in-memory for local development.
+	var (
+		repo order.Repository
+		pool *pgxpool.Pool
+	)
+	if cfg.DatabaseURL != "" {
+		if err := postgres.Migrate(cfg.DatabaseURL); err != nil {
+			return err
+		}
+		if pool, err = pgxpool.New(ctx, cfg.DatabaseURL); err != nil {
+			return fmt.Errorf("connect to database: %w", err)
+		}
+		defer pool.Close()
+		repo = postgres.New(pool)
+		logger.Info("using PostgreSQL storage with transactional outbox")
+	} else {
+		repo = order.NewMemoryRepository()
+		logger.Warn("DATABASE_URL not set, using in-memory storage")
 	}
-	defer closePublisher()
 
-	api := httpapi.New(repo, logger, httpapi.WithPublisher(publisher))
+	var (
+		background sync.WaitGroup
+		opts       []httpapi.Option
+	)
+	if cfg.NATSURL != "" {
+		connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		pub, err := events.Connect(connectCtx, cfg.NATSURL)
+		cancel()
+		if err != nil {
+			return err
+		}
+		defer pub.Close()
+
+		if pool != nil {
+			// Events are written to the outbox in the order transaction and relayed here.
+			relay := postgres.NewRelay(pool, pub, logger)
+			background.Go(func() { relay.Run(ctx) })
+		} else {
+			// No database, no outbox: publish directly after the in-memory write.
+			opts = append(opts, httpapi.WithPublisher(pub))
+		}
+		background.Go(func() {
+			if err := events.ConsumeInventoryResults(ctx, pub.JetStream(), repo, logger); err != nil {
+				logger.Error("inventory results consumer stopped", "error", err)
+			}
+		})
+		// Readiness also checks the broker connection.
+		opts = append(opts, httpapi.WithReadinessCheck("event bus", pub))
+		logger.Info("event-driven mode enabled", "stream", events.StreamName)
+	} else {
+		logger.Warn("NATS_URL not set, domain events are disabled")
+	}
+
+	api := httpapi.New(repo, logger, opts...)
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           api.Handler(),
@@ -60,9 +105,6 @@ func run() error {
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       60 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -84,38 +126,7 @@ func run() error {
 	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
-}
-
-// newRepository selects PostgreSQL when DATABASE_URL is set, in-memory storage otherwise.
-func newRepository(cfg config.Config, logger *slog.Logger) (order.Repository, func(), error) {
-	if cfg.DatabaseURL == "" {
-		logger.Warn("DATABASE_URL not set, using in-memory storage")
-		return order.NewMemoryRepository(), func() {}, nil
-	}
-	if err := postgres.Migrate(cfg.DatabaseURL); err != nil {
-		return nil, nil, err
-	}
-	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
-	if err != nil {
-		return nil, nil, fmt.Errorf("connect to database: %w", err)
-	}
-	logger.Info("using PostgreSQL storage")
-	return postgres.New(pool), pool.Close, nil
-}
-
-// newPublisher connects to NATS JetStream when NATS_URL is set, otherwise events are dropped.
-func newPublisher(cfg config.Config, logger *slog.Logger) (events.Publisher, func(), error) {
-	if cfg.NATSURL == "" {
-		logger.Warn("NATS_URL not set, domain events are disabled")
-		return events.NoopPublisher{}, func() {}, nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	pub, err := events.Connect(ctx, cfg.NATSURL)
-	if err != nil {
-		return nil, nil, err
-	}
-	logger.Info("publishing domain events to NATS JetStream", "stream", events.StreamName)
-	return pub, pub.Close, nil
+	err = srv.Shutdown(shutdownCtx)
+	background.Wait()
+	return err
 }

@@ -37,11 +37,15 @@ Les erreurs de validation renvoient `422` avec la liste complète des problèmes
 
 ## Événements
 
-Après l'enregistrement d'une commande, le service publie `orders.created` sur NATS JetStream (voir le
-[catalogue des événements](../../docs/events/README.md)). Le stream `ORDERS` est déclaré par ce service au
-démarrage. L'identifiant de commande sert de `Nats-Msg-Id` pour dédupliquer les retries. Un échec de
-publication est journalisé sans faire échouer la requête ; l'outbox transactionnel (J07b) fermera cette
-fenêtre.
+Le service est le producteur du stream `ORDERS` et pilote la **saga de commande** (voir le
+[catalogue des événements](../../docs/events/README.md)) :
+
+- `orders.created` est écrit dans la table `outbox` **dans la même transaction** que la commande, puis
+  publié par un relais (`FOR UPDATE SKIP LOCKED`, déduplication par `Nats-Msg-Id`). Aucune perte si NATS
+  est indisponible.
+- Le consumer durable `orders-inventory-results` applique `orders.inventory.reserved` ou `rejected` :
+  la commande passe à `CONFIRMED` ou `REJECTED` (transition contrôlée sous verrou de ligne, idempotente).
+- Sans base de données (mode mémoire), l'événement est publié directement après l'écriture.
 
 ## Configuration
 

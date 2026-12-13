@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/meriem52/cloud-native-platform/services/orders/internal/events"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/order"
 )
 
@@ -77,6 +78,37 @@ func (r *Repository) Create(ctx context.Context, o order.Order) error {
 			pgx.CopyFromRows(rows))
 		if err != nil {
 			return fmt.Errorf("insert order items: %w", err)
+		}
+		payload, err := json.Marshal(events.NewOrderCreated(o))
+		if err != nil {
+			return fmt.Errorf("encode OrderCreated: %w", err)
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO outbox (aggregate_id, subject, msg_id, payload) VALUES ($1, $2, $3, $4)`,
+			o.ID, events.SubjectOrderCreated, o.ID, payload)
+		if err != nil {
+			return fmt.Errorf("insert outbox event: %w", err)
+		}
+		return nil
+	})
+}
+
+// UpdateStatus applies a status transition atomically (row lock).
+func (r *Repository) UpdateStatus(ctx context.Context, id string, status order.Status) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var current string
+		err := tx.QueryRow(ctx, `SELECT status FROM orders WHERE id::text = $1 FOR UPDATE`, id).Scan(&current)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return order.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock order: %w", err)
+		}
+		if !order.CanTransition(order.Status(current), status) {
+			return fmt.Errorf("%w: %s -> %s", order.ErrInvalidTransition, current, status)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE orders SET status = $2 WHERE id::text = $1`, id, string(status)); err != nil {
+			return fmt.Errorf("update status: %w", err)
 		}
 		return nil
 	})

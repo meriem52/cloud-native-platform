@@ -20,8 +20,8 @@ Enveloppe commune, inspirée de CloudEvents 1.0 :
 | Sujet | Type | Producteur | Consommateurs | Contenu de `data` |
 | --- | --- | --- | --- | --- |
 | `orders.created` | `shopflow.order.created.v1` | orders | inventory (durable `inventory-order-created`) | `order_id`, `customer_id`, `total_cents`, `currency`, `items[{sku, quantity}]` |
-| `orders.inventory.reserved` | — | inventory | orders (J07b) | `order_id`, `lines{sku: qty}`, `time` |
-| `orders.inventory.rejected` | — | inventory | orders (J07b) | `order_id`, `reason` (`insufficient_stock`, `unknown_sku`), détails |
+| `orders.inventory.reserved` | — | inventory | orders (durable `orders-inventory-results`) | `order_id`, `lines{sku: qty}`, `time` |
+| `orders.inventory.rejected` | — | inventory | orders (durable `orders-inventory-results`) | `order_id`, `reason` (`insufficient_stock`, `unknown_sku`), détails |
 
 ## Garanties de livraison
 
@@ -30,8 +30,33 @@ Enveloppe commune, inspirée de CloudEvents 1.0 :
 - **Consommation** : at-least-once (ack explicite, `max_deliver=10`, `ack_wait=30s`). Les handlers sont
   idempotents (réservation indexée par `order_id`).
 - **Messages invalides** : `term` (pas de redélivraison inutile) ; erreurs transitoires : `nak` avec délai.
-- **Limite connue** : sans outbox, une commande peut être enregistrée sans que l'événement soit publié si
-  NATS est indisponible à ce moment précis. Corrigé par le pattern transactional outbox (J07b).
+- **Transactional outbox** : `orders` écrit la commande et l'événement dans la même transaction
+  PostgreSQL (table `outbox`). Un relais publie les lignes en attente (`FOR UPDATE SKIP LOCKED`, donc
+  plusieurs réplicas possibles) et les marque publiées. Si NATS est indisponible, rien n'est perdu :
+  l'événement reste en attente et part au retour du broker.
+
+## Saga de commande
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant O as orders
+  participant DB as PostgreSQL
+  participant N as NATS JetStream
+  participant I as inventory
+  C->>O: POST /v1/orders
+  O->>DB: INSERT order + outbox (1 transaction)
+  O-->>C: 201 PENDING
+  O->>N: relais outbox : orders.created
+  N->>I: OrderCreated
+  I->>I: réservation tout-ou-rien (idempotente)
+  I->>N: orders.inventory.reserved / rejected
+  N->>O: résultat
+  O->>DB: PENDING -> CONFIRMED / REJECTED (verrou de ligne)
+```
+
+Transitions autorisées : `PENDING -> CONFIRMED` et `PENDING -> REJECTED`. Réappliquer le même statut est
+accepté (redélivraison), un résultat contradictoire est rejeté et journalisé.
 
 ## Évolution des schémas
 
