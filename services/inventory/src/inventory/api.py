@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Request, Response, status
@@ -17,6 +19,7 @@ from inventory.domain import (
     ReservationNotFoundError,
     UnknownSkuError,
 )
+from inventory.events import OrderCreatedConsumer
 
 Sku = Annotated[str, Path(min_length=1, max_length=64)]
 
@@ -54,7 +57,18 @@ def create_app(settings: Settings | None = None, store: InventoryStore | None = 
         for sku, qty in DEMO_STOCK.items():
             store.set_stock(sku, qty)
 
-    app = FastAPI(title="ShopFlow Inventory API", version="0.1.0")
+    consumer = OrderCreatedConsumer(settings.nats_url, store) if settings.nats_url else None
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if consumer is not None:
+            await consumer.start()
+        yield
+        app.state.ready = False
+        if consumer is not None:
+            await consumer.stop()
+
+    app = FastAPI(title="ShopFlow Inventory API", version="0.1.0", lifespan=lifespan)
     app.state.store = store
     app.state.ready = True
 
@@ -81,6 +95,9 @@ def create_app(settings: Settings | None = None, store: InventoryStore | None = 
         if not app.state.ready:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
             return {"status": "shutting down"}
+        if consumer is not None and not consumer.connected:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            return {"status": "event bus unavailable"}
         return {"status": "ready"}
 
     @app.get("/v1/stock/{sku}")

@@ -21,6 +21,14 @@ La documentation interactive OpenAPI est servie sur `/docs`.
   ce qui rend sûrs les retries et la consommation d'événements « at-least-once » (phase J07).
 - **Concurrence** : opérations protégées par un verrou, aucune survente possible en mémoire partagée.
 
+## Consommation d'événements
+
+Quand `INVENTORY_NATS_URL` est défini, le service s'abonne à `orders.created` avec le consumer durable
+`inventory-order-created` (pull, ack explicite). Chaque commande est réservée puis un événement
+`orders.inventory.reserved` ou `orders.inventory.rejected` est publié. Les messages invalides sont
+terminés (`term`), les erreurs transitoires renvoyées avec délai (`nak`). Le consumer attend que le stream
+existe : c'est le producteur qui le déclare. La readiness passe à 503 si la connexion NATS est perdue.
+
 ## Configuration
 
 | Variable | Défaut | Rôle |
@@ -28,11 +36,12 @@ La documentation interactive OpenAPI est servie sur `/docs`.
 | `INVENTORY_PORT` | `8080` | Port HTTP |
 | `INVENTORY_LOG_LEVEL` | `info` | Niveau de log uvicorn |
 | `INVENTORY_SEED_DEMO_DATA` | `true` | Charge un stock de démonstration |
+| `INVENTORY_NATS_URL` | vide | `nats://nats:4222` ; active la consommation d'événements |
 
 ## Qualité
 
 `ruff` (lint + format, règles de sécurité Bandit incluses), `mypy --strict` et `pytest` avec couverture
-(95 %).
+(92 %, tests d'intégration NATS inclus quand `NATS_URL` est défini).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate

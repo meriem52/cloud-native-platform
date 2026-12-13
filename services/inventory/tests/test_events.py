@@ -1,0 +1,93 @@
+import json
+from typing import Any
+
+import pytest
+
+from inventory.domain import InventoryStore
+from inventory.events import SUBJECT_REJECTED, SUBJECT_RESERVED, handle
+
+
+class FakeMsg:
+    def __init__(self, payload: Any) -> None:
+        self.data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.result: str | None = None
+
+    async def ack(self) -> None:
+        self.result = "ack"
+
+    async def nak(self, delay: float | None = None) -> None:
+        self.result = "nak"
+
+    async def term(self) -> None:
+        self.result = "term"
+
+
+class FakePublisher:
+    def __init__(self, fail: bool = False) -> None:
+        self.sent: list[tuple[str, dict[str, Any], dict[str, str] | None]] = []
+        self.fail = fail
+
+    async def publish(
+        self, subject: str, payload: bytes, *, headers: dict[str, str] | None = None
+    ) -> None:
+        if self.fail:
+            raise ConnectionError("nats unavailable")
+        self.sent.append((subject, json.loads(payload), headers))
+
+
+def event(order_id: str, *lines: tuple[str, int]) -> dict[str, Any]:
+    return {
+        "id": order_id,
+        "type": "shopflow.order.created.v1",
+        "data": {"order_id": order_id, "items": [{"sku": s, "quantity": q} for s, q in lines]},
+    }
+
+
+@pytest.fixture
+def store() -> InventoryStore:
+    s = InventoryStore()
+    s.set_stock("A", 5)
+    return s
+
+
+async def test_reserves_and_acks(store: InventoryStore) -> None:
+    msg, pub = FakeMsg(event("o1", ("A", 3))), FakePublisher()
+    await handle(msg, store, pub)
+    assert msg.result == "ack"
+    assert store.get("A").available == 2
+    subject, payload, headers = pub.sent[0]
+    assert subject == SUBJECT_RESERVED and payload["lines"] == {"A": 3}
+    assert headers == {"Nats-Msg-Id": f"{SUBJECT_RESERVED}:o1"}
+
+
+async def test_redelivery_is_idempotent(store: InventoryStore) -> None:
+    pub = FakePublisher()
+    for _ in range(3):
+        await handle(FakeMsg(event("o1", ("A", 3))), store, pub)
+    assert store.get("A").available == 2
+
+
+async def test_rejects_when_out_of_stock(store: InventoryStore) -> None:
+    msg, pub = FakeMsg(event("o2", ("A", 9))), FakePublisher()
+    await handle(msg, store, pub)
+    assert msg.result == "ack"
+    assert pub.sent[0][0] == SUBJECT_REJECTED
+    assert pub.sent[0][1]["shortages"] == {"A": 4}
+
+
+async def test_unknown_sku_is_rejected(store: InventoryStore) -> None:
+    pub = FakePublisher()
+    await handle(FakeMsg(event("o3", ("Z", 1))), store, pub)
+    assert pub.sent[0][1]["reason"] == "unknown_sku"
+
+
+async def test_poison_message_is_terminated(store: InventoryStore) -> None:
+    msg = FakeMsg(b"not json")
+    await handle(msg, store, FakePublisher())
+    assert msg.result == "term"
+
+
+async def test_publish_failure_is_retried(store: InventoryStore) -> None:
+    msg = FakeMsg(event("o4", ("A", 1)))
+    await handle(msg, store, FakePublisher(fail=True))
+    assert msg.result == "nak"

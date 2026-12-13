@@ -18,6 +18,8 @@ type Config struct {
 	WriteTimeout    time.Duration
 	// DatabaseURL selects the PostgreSQL store when set; otherwise orders are kept in memory.
 	DatabaseURL string
+	// NATSURL enables publishing of domain events to NATS JetStream when set.
+	NATSURL string
 }
 
 // Load reads configuration from environment variables, applying defaults.
@@ -43,6 +45,7 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.DatabaseURL = os.Getenv("DATABASE_URL")
+	cfg.NATSURL = os.Getenv("NATS_URL")
 	if v := os.Getenv("SHUTDOWN_TIMEOUT"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

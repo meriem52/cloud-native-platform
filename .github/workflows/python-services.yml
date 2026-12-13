@@ -41,5 +41,9 @@ jobs:
         run: ruff format --check .
       - name: Mypy (strict)
         run: mypy src
-      - name: Pytest
+      - name: Start NATS JetStream
+        run: docker run -d --name nats -p 4222:4222 nats:2.11-alpine -js
+      - name: Pytest (unit + integration)
+        env:
+          NATS_URL: nats://localhost:4222
         run: pytest --cov=${{ matrix.service }} --cov-report=term --cov-fail-under=85

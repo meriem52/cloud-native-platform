@@ -110,3 +110,30 @@ func TestReadinessChecksDatabase(t *testing.T) {
 		t.Fatalf("readyz with failing db: %d", code)
 	}
 }
+
+type recordingPublisher struct {
+	published []string
+	err       error
+}
+
+func (p *recordingPublisher) PublishOrderCreated(_ context.Context, o order.Order) error {
+	p.published = append(p.published, o.ID)
+	return p.err
+}
+
+func TestCreatePublishesOrderCreated(t *testing.T) {
+	for _, pubErr := range []error{nil, errors.New("nats down")} {
+		pub := &recordingPublisher{err: pubErr}
+		s := New(order.NewMemoryRepository(), slog.New(slog.NewTextHandler(io.Discard, nil)), WithPublisher(pub))
+		ts := httptest.NewServer(s.Handler())
+		var created order.Order
+		// A publish failure is logged but the committed order is still returned.
+		if code := call(t, http.MethodPost, ts.URL+"/v1/orders", validOrder, &created); code != http.StatusCreated {
+			t.Fatalf("create (publish err=%v): %d", pubErr, code)
+		}
+		ts.Close()
+		if len(pub.published) != 1 || pub.published[0] != created.ID {
+			t.Fatalf("expected one event for %s, got %v", created.ID, pub.published)
+		}
+	}
+}

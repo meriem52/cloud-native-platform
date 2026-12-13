@@ -9,3 +9,4 @@ class Settings(BaseSettings):
     port: int = 8080
     log_level: str = "info"
     seed_demo_data: bool = True
+    nats_url: str | None = None

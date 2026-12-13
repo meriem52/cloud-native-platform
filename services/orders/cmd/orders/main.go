@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/config"
+	"github.com/meriem52/cloud-native-platform/services/orders/internal/events"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/httpapi"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/order"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/postgres"
@@ -41,7 +42,13 @@ func run() error {
 	}
 	defer closeRepo()
 
-	api := httpapi.New(repo, logger)
+	publisher, closePublisher, err := newPublisher(cfg, logger)
+	if err != nil {
+		return err
+	}
+	defer closePublisher()
+
+	api := httpapi.New(repo, logger, httpapi.WithPublisher(publisher))
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           api.Handler(),
@@ -92,4 +99,20 @@ func newRepository(cfg config.Config, logger *slog.Logger) (order.Repository, fu
 	}
 	logger.Info("using PostgreSQL storage")
 	return postgres.New(pool), pool.Close, nil
+}
+
+// newPublisher connects to NATS JetStream when NATS_URL is set, otherwise events are dropped.
+func newPublisher(cfg config.Config, logger *slog.Logger) (events.Publisher, func(), error) {
+	if cfg.NATSURL == "" {
+		logger.Warn("NATS_URL not set, domain events are disabled")
+		return events.NoopPublisher{}, func() {}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pub, err := events.Connect(ctx, cfg.NATSURL)
+	if err != nil {
+		return nil, nil, err
+	}
+	logger.Info("publishing domain events to NATS JetStream", "stream", events.StreamName)
+	return pub, pub.Close, nil
 }

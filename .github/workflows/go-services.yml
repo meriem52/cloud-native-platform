@@ -42,7 +42,7 @@ jobs:
         run: go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
 
   integration:
-    name: integration (orders + PostgreSQL)
+    name: integration (orders + PostgreSQL + NATS)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -55,4 +55,4 @@ jobs:
           go-version-file: services/orders/go.mod
           cache-dependency-path: services/orders/go.sum
       - name: Integration tests (testcontainers)
-        run: go test -tags integration -count=1 -v ./internal/postgres/...
+        run: go test -tags integration -count=1 -v ./internal/...

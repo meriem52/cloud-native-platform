@@ -35,6 +35,14 @@ Les erreurs de validation renvoient `422` avec la liste complète des problèmes
 - Lecture en une requête (`json_agg`) pour éviter le problème N+1, index `(customer_id, created_at DESC)`.
 - La readiness probe vérifie la connexion à la base (`Ping`, timeout 2 s).
 
+## Événements
+
+Après l'enregistrement d'une commande, le service publie `orders.created` sur NATS JetStream (voir le
+[catalogue des événements](../../docs/events/README.md)). Le stream `ORDERS` est déclaré par ce service au
+démarrage. L'identifiant de commande sert de `Nats-Msg-Id` pour dédupliquer les retries. Un échec de
+publication est journalisé sans faire échouer la requête ; l'outbox transactionnel (J07b) fermera cette
+fenêtre.
+
 ## Configuration
 
 | Variable | Défaut | Rôle |
@@ -43,12 +51,13 @@ Les erreurs de validation renvoient `422` avec la liste complète des problèmes
 | `LOG_LEVEL` | `info` | Niveau de log |
 | `SHUTDOWN_TIMEOUT` | `15s` | Délai d'arrêt gracieux |
 | `DATABASE_URL` | vide | `postgres://user:pass@host:5432/orders?sslmode=require` |
+| `NATS_URL` | vide | `nats://nats:4222` ; active la publication d'événements |
 
 ## Tests
 
 ```bash
 go test -race -cover ./...                                  # tests unitaires
-go test -tags integration -count=1 ./internal/postgres/...  # PostgreSQL 17 réel via testcontainers (Docker requis)
+go test -tags integration -count=1 ./internal/...  # PostgreSQL 17 et NATS réels via testcontainers
 ```
 
 ## Développement
