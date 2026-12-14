@@ -65,8 +65,11 @@ jobs:
         with:
           dockerfile: ci/jenkins/Dockerfile
           config: .hadolint.yaml
-      - name: Generate admin password
-        run: echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Generate admin password and Docker group
+        run: |
+          echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          # Groupe propriétaire du socket Docker de l'hôte : le selftest construit et scanne une image.
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"
       - name: Build and start controller
         run: docker compose -f ci/jenkins/compose.yaml up -d --build
       - name: Wait for Jenkins
