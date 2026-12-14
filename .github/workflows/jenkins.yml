@@ -139,8 +139,11 @@ jobs:
           test "$result" = "SUCCESS"
           test "$agents" -ge 2
           # Agents éphémères : plus aucun pod agent une fois le build terminé.
+          # Jenkins doit avoir demandé la suppression de chaque pod agent (deletionTimestamp posé).
           for _ in $(seq 1 24); do
-            [ "$(kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true --no-headers 2>/dev/null | wc -l)" -eq 0 ] && exit 0
+            live=$(kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true -o json \
+              | jq '[.items[] | select(.metadata.deletionTimestamp == null)] | length')
+            [ "$live" -eq 0 ] && exit 0
             sleep 5
           done
           kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true
