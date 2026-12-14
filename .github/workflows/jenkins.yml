@@ -1,14 +1,16 @@
 name: Jenkins
 
 # Construit le contrôleur Jenkins « as code », vérifie que JCasC est appliqué (job multibranche
-# créé, sécurité en place) puis valide le Jenkinsfile avec le linter déclaratif de Jenkins.
+# créé, sécurité en place), valide les Jenkinsfiles avec le linter déclaratif de Jenkins et
+# exécute le selftest de la bibliothèque partagée sur ce contrôleur. Les classes de la
+# bibliothèque et son script de promotion sont aussi testés hors Jenkins (job « library »).
 
 on:
   pull_request:
-    paths: ["Jenkinsfile", "ci/jenkins/**", "services/**", ".github/workflows/jenkins.yml"]
+    paths: ["Jenkinsfile", "ci/jenkins/**", "services/**", "tools/promote/**", ".github/workflows/jenkins.yml"]
   push:
     branches: [main]
-    paths: ["Jenkinsfile", "ci/jenkins/**", "services/**", ".github/workflows/jenkins.yml"]
+    paths: ["Jenkinsfile", "ci/jenkins/**", "services/**", "tools/promote/**", ".github/workflows/jenkins.yml"]
 
 permissions:
   contents: read
@@ -18,12 +20,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  library:
+    name: Shared library tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ci/jenkins/shared-library
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Groovy unit tests (Groovy 2.4, as in Jenkins) and vars compilation
+        run: gradle check --console=plain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: promote.sh integration tests (local Git, fake GitHub and registry)
+        run: bash test/promote/promote_test.sh
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-library-test-reports
+          path: ci/jenkins/shared-library/build/reports/tests/
+          retention-days: 7
+
   validate:
     name: JCasC + Jenkinsfile lint
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       JENKINS: http://localhost:8081
+      SHOPFLOW_BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - name: Hadolint
@@ -31,8 +65,11 @@ jobs:
         with:
           dockerfile: ci/jenkins/Dockerfile
           config: .hadolint.yaml
-      - name: Generate admin password
-        run: echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Generate admin password and Docker group
+        run: |
+          echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          # Groupe propriétaire du socket Docker de l'hôte : le selftest construit et scanne une image.
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"
       - name: Build and start controller
         run: docker compose -f ci/jenkins/compose.yaml up -d --build
       - name: Wait for Jenkins
@@ -63,12 +100,32 @@ jobs:
         run: |
           crumb="$(curl -fsS -c cookies.txt -u "admin:$JENKINS_ADMIN_PASSWORD" \
             "$JENKINS/crumbIssuer/api/xml?xpath=concat(//crumbRequestField,%22:%22,//crumb)")"
-          for file in Jenkinsfile ci/jenkins/kubernetes/Jenkinsfile; do
+          for file in Jenkinsfile ci/jenkins/kubernetes/Jenkinsfile ci/jenkins/shared-library/test/selftest.Jenkinsfile; do
             result="$(curl -fsS -b cookies.txt -u "admin:$JENKINS_ADMIN_PASSWORD" -H "$crumb" \
               -X POST -F "jenkinsfile=<${file}" "$JENKINS/pipeline-model-converter/validate")"
             echo "${file}: ${result}"
             echo "$result" | grep -q "successfully validated"
           done
+      - name: Shared library selftest (real build on this controller)
+        run: |
+          auth=(-u "admin:${JENKINS_ADMIN_PASSWORD}" -b /tmp/cj -c /tmp/cj)
+          crumb=$(curl -fsS "${auth[@]}" "$JENKINS/crumbIssuer/api/json" | jq -r '.crumbRequestField + ":" + .crumb')
+          # Le job multibranche (déjà vérifié) indexe et construit toutes les branches à sa création :
+          # il est supprimé (builds en cours interrompus) pour laisser les exécuteurs au selftest.
+          curl -fsS "${auth[@]}" -H "$crumb" -X POST "$JENKINS/job/shopflow/doDelete" -o /dev/null
+          curl -fsS "${auth[@]}" "$JENKINS/queue/api/json" | jq -r '.items[].id' | while read -r id; do
+            curl -sS "${auth[@]}" -H "$crumb" -X POST "$JENKINS/queue/cancelItem?id=${id}" -o /dev/null || true
+          done
+          curl -fsS "${auth[@]}" -H "$crumb" -X POST "$JENKINS/job/shopflow-library-selftest/build?delay=0"
+          url="$JENKINS/job/shopflow-library-selftest/1"
+          for _ in $(seq 1 180); do
+            result=$(curl -fs "${auth[@]}" "$url/api/json" | jq -r '.result // empty' || true)
+            [ -n "$result" ] && break
+            sleep 5
+          done
+          curl -fsS "${auth[@]}" "$url/consoleText" | tail -150
+          echo "Result: ${result:-timeout}"
+          test "$result" = "SUCCESS"
       - name: Controller logs on failure
         if: failure()
         run: docker compose -f ci/jenkins/compose.yaml logs --no-color | tail -300

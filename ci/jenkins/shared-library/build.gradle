@@ -1,0 +1,47 @@
+// Tests unitaires des classes de la bibliothèque partagée Jenkins (src/), compilées avec la
+// version de Groovy embarquée par Jenkins (2.4.x) pour détecter toute syntaxe non supportée.
+plugins {
+    id 'groovy'
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    varsImplementation.extendsFrom implementation
+}
+
+dependencies {
+    implementation 'org.codehaus.groovy:groovy:2.4.21'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+sourceSets {
+    main {
+        groovy { srcDirs = ['src'] }
+        java { srcDirs = [] }
+    }
+    // Les étapes vars/ sont compilées (sans être exécutées) pour vérifier leur syntaxe Groovy 2.4.
+    vars {
+        groovy { srcDirs = ['vars'] }
+        java { srcDirs = [] }
+        compileClasspath += main.output + main.compileClasspath
+    }
+    test {
+        groovy { srcDirs = ['test/groovy'] }
+        java { srcDirs = [] }
+    }
+}
+
+
+test {
+    testLogging {
+        events 'passed', 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('compileVarsGroovy')
+}
