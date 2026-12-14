@@ -91,6 +91,8 @@ agent:
         yamlMergeStrategy: merge
         yaml: |-
           spec:
+            # « sleep infinity » ignore SIGTERM : sans cela, chaque pod agent attend 30 s+ avant d'être tué.
+            terminationGracePeriodSeconds: 5
             securityContext:
               runAsNonRoot: true
               runAsUser: 1000
@@ -127,6 +129,8 @@ agent:
         yamlMergeStrategy: merge
         yaml: |-
           spec:
+            # « sleep infinity » ignore SIGTERM : sans cela, chaque pod agent attend 30 s+ avant d'être tué.
+            terminationGracePeriodSeconds: 5
             securityContext:
               runAsNonRoot: true
               runAsUser: 1000
