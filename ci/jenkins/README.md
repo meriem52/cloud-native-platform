@@ -10,15 +10,24 @@ code.
 | [`plugins.txt`](plugins.txt) | Plugins installés au build par `jenkins-plugin-cli` |
 | [`casc/jenkins.yaml`](casc/jenkins.yaml) | Configuration as Code : sécurité, utilisateurs, job multibranche (Job DSL) |
 | [`compose.yaml`](compose.yaml) | Lancement local sur <http://localhost:8081> |
+| [`shared-library/`](shared-library/README.md) | Bibliothèque partagée : étapes build, scan, promotion, tests |
 
 ## Pipeline
 
+Les étapes communes viennent de la [bibliothèque partagée](shared-library/README.md), chargée depuis
+la révision construite.
+
 1. **Lint** : tous les hooks pre-commit dans un conteneur `python:3.12-slim`.
 2. **Tests** en parallèle, uniquement pour les services modifiés (`when { changeset … }`, tout sur
-   `main`) : Go avec race detector et rapports JUnit, Python avec ruff, mypy strict et pytest.
-3. **Build images** : les quatre images en parallèle, avec refus d'une image qui tourne en root.
+   `main`) : Go avec race detector et rapports JUnit (`shopflowGoTest`), Python avec ruff, mypy strict
+   et pytest.
+3. **Build & scan images** : les quatre images en parallèle (`shopflowBuildImage`, refus d'une image
+   qui tourne en root), puis scan Trivy bloquant sur les vulnérabilités critiques corrigeables.
 4. **Smoke test de bout en bout** sur `main` et les PR : stack `docker compose` et
    `scripts/smoke-test.sh`, logs archivés en cas d'échec.
+5. **Release promotion**, uniquement sur un tag `<service>-vX.Y.Z` (les étapes précédentes sont
+   sautées) : attente de l'image sur GHCR puis pull request de promotion vers `prod`
+   (`shopflowPromote`, identifiant `github-promotion`).
 
 Les outils ne sont jamais installés sur l'agent : chaque étape tourne dans une image épinglée
 (`agent { docker { … } }`). Builds concurrents d'une même branche annulés, timeout global,
@@ -44,8 +53,10 @@ docker compose -f ci/jenkins/compose.yaml up -d --build
 ## Vérification en CI
 
 Le workflow GitHub Actions `Jenkins` construit le contrôleur, vérifie que l'accès anonyme est refusé,
-que JCasC a bien créé le job multibranche, puis valide le `Jenkinsfile` avec le linter déclaratif de
-Jenkins (`/pipeline-model-converter/validate`).
+que JCasC a bien créé le job multibranche, valide les `Jenkinsfile` avec le linter déclaratif de
+Jenkins (`/pipeline-model-converter/validate`), puis exécute le selftest de la bibliothèque partagée
+sur ce contrôleur. Le job « Shared library tests » lance les tests unitaires Groovy et les tests
+d'intégration de `promote.sh`.
 
 ## Jenkins sur Kubernetes (chart Helm officiel)
 

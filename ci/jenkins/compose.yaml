@@ -16,6 +16,8 @@ services:
     environment:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?définir JENKINS_ADMIN_PASSWORD}
       JENKINS_URL: http://localhost:8081/
+      # Branche testée par le job shopflow-library-selftest (la CI y met la branche de la PR).
+      SHOPFLOW_BRANCH: ${SHOPFLOW_BRANCH:-main}
     group_add: ["${DOCKER_GID:-0}"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:

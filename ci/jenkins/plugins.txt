@@ -12,3 +12,5 @@ timestamper
 ws-cleanup
 credentials-binding
 matrix-auth
+basic-branch-build-strategies
+pipeline-groovy-lib

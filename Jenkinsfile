@@ -2,6 +2,14 @@
 // Exécuté par le job multibranche défini dans ci/jenkins/casc/jenkins.yaml.
 // Prérequis côté agent : Docker (plugin Docker Pipeline) ; chaque étape tourne dans
 // une image d'outillage épinglée, rien n'est installé sur l'agent.
+//
+// Étapes réutilisables (tests Go, build, scan, promotion) : bibliothèque partagée
+// ci/jenkins/shared-library, chargée depuis la même révision que ce Jenkinsfile. Une branche qui
+// modifie la bibliothèque est donc construite avec sa propre version, exécutée dans le bac à sable.
+// Un tag de release (<service>-vX.Y.Z, release-please) ne rejoue pas la CI : il déclenche
+// uniquement la promotion GitOps de l'image publiée vers prod, par pull request.
+
+library(identifier: 'shopflow@current', retriever: legacySCM(scm: scm, libraryPath: 'ci/jenkins/shared-library/'))
 
 pipeline {
   agent any
@@ -21,6 +29,7 @@ pipeline {
 
   stages {
     stage('Lint') {
+      when { not { buildingTag() } }
       agent {
         docker {
           image 'python:3.12-slim'
@@ -39,21 +48,22 @@ pipeline {
     }
 
     stage('Tests') {
+      when { not { buildingTag() } }
       parallel {
         stage('catalog') {
           when { anyOf { changeset 'services/catalog/**'; changeset 'Jenkinsfile'; branch 'main' } }
           agent { docker { image 'golang:1.26'; reuseNode true; args '-e HOME=/tmp -e GOCACHE=/tmp/go-cache -e GOPATH=/tmp/go' } }
-          steps { dir('services/catalog') { goTest() } }
+          steps { dir('services/catalog') { shopflowGoTest() } }
         }
         stage('orders') {
           when { anyOf { changeset 'services/orders/**'; changeset 'Jenkinsfile'; branch 'main' } }
           agent { docker { image 'golang:1.26'; reuseNode true; args '-e HOME=/tmp -e GOCACHE=/tmp/go-cache -e GOPATH=/tmp/go' } }
-          steps { dir('services/orders') { goTest() } }
+          steps { dir('services/orders') { shopflowGoTest() } }
         }
         stage('gateway') {
           when { anyOf { changeset 'services/gateway/**'; changeset 'Jenkinsfile'; branch 'main' } }
           agent { docker { image 'golang:1.26'; reuseNode true; args '-e HOME=/tmp -e GOCACHE=/tmp/go-cache -e GOPATH=/tmp/go' } }
-          steps { dir('services/gateway') { goTest() } }
+          steps { dir('services/gateway') { shopflowGoTest() } }
         }
         stage('inventory') {
           when { anyOf { changeset 'services/inventory/**'; changeset 'Jenkinsfile'; branch 'main' } }
@@ -73,18 +83,19 @@ pipeline {
       }
     }
 
-    stage('Build images') {
+    stage('Build & scan images') {
+      when { not { buildingTag() } }
       steps {
         script {
           def services = ['catalog', 'orders', 'gateway', 'inventory']
+          def images = [:]
           parallel services.collectEntries { svc ->
-            [(svc): {
-              sh "docker build --pull --build-arg VERSION=${env.IMAGE_TAG} -t shopflow/${svc}:${env.IMAGE_TAG} services/${svc}"
-              def user = sh(script: "docker inspect -f '{{.Config.User}}' shopflow/${svc}:${env.IMAGE_TAG}", returnStdout: true).trim()
-              if (!user || user in ['root', '0', '0:0']) {
-                error("Image shopflow/${svc} must not run as root (user='${user}')")
-              }
-            }]
+            [(svc): { images[svc] = shopflowBuildImage(service: svc, tag: env.IMAGE_TAG) }]
+          }
+          // Scans séquentiels (cache Trivy partagé) : bloquants sur les vulnérabilités critiques
+          // corrigeables, rapports JSON archivés.
+          for (String svc : services) {
+            shopflowScanImage(image: images[svc], severity: 'CRITICAL')
           }
         }
       }
@@ -108,6 +119,27 @@ pipeline {
         always { sh 'docker compose down -v || true' }
       }
     }
+
+    stage('Release promotion') {
+      when { buildingTag() }
+      steps {
+        script {
+          def release = shopflowRelease()
+          if (release) {
+            // Attend l'image publiée par le workflow « Container images », puis ouvre la PR
+            // qui pointe prod sur cette version (revue obligatoire, Argo CD synchronise après merge).
+            def promotion = shopflowPromote(
+              environment: 'prod',
+              tag: release.imageTag,
+              services: [release.service],
+              credentialsId: 'github-promotion',
+              imageRegistry: 'https://ghcr.io'
+            )
+            currentBuild.description = promotion.pullRequest ?: "prod utilise déjà ${release.imageTag}"
+          }
+        }
+      }
+    }
   }
 
   post {
@@ -117,18 +149,4 @@ pipeline {
     }
     failure { echo "Build en échec : ${env.BUILD_URL}" }
   }
-}
-
-// Tests Go avec race detector et rapport JUnit (go-junit-report).
-def goTest() {
-  sh '''
-    test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-    go vet ./...
-    go install github.com/jstemmer/go-junit-report/v2@v2.1.0
-    status=0
-    go test -race -coverprofile=coverage.out -v ./... > test.log 2>&1 || status=$?
-    cat test.log
-    "$GOPATH/bin/go-junit-report" -in test.log > junit.xml
-    exit "$status"
-  '''
 }

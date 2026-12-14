@@ -33,6 +33,8 @@ unclassified:
     allPipelines: true
 
 jobs:
+  # Branches et tags de release (release-please : <service>-vX.Y.Z). Seuls les tags de moins de
+  # 3 jours sont construits : un rescan ne rejoue pas les anciennes releases.
   - script: >
       multibranchPipelineJob('shopflow') {
         displayName('ShopFlow')
@@ -45,7 +47,15 @@ jobs:
                 remote('${SHOPFLOW_REPO_URL:-https://github.com/meriem52/cloud-native-platform.git}')
                 traits {
                   gitBranchDiscovery()
+                  gitTagDiscovery()
                 }
+              }
+            }
+            buildStrategies {
+              buildRegularBranches()
+              buildTags {
+                atLeastDays('-1')
+                atMostDays('3')
               }
             }
           }
@@ -63,6 +73,29 @@ jobs:
         triggers {
           periodicFolderTrigger {
             interval('5m')
+          }
+        }
+      }
+  # Test d'intégration de la bibliothèque partagée sur la branche SHOPFLOW_BRANCH.
+  - script: >
+      pipelineJob('shopflow-library-selftest') {
+        displayName('Bibliothèque partagée : selftest')
+        description('Test d’intégration de la bibliothèque partagée (ci/jenkins/shared-library/test/selftest.Jenkinsfile).')
+        logRotator {
+          numToKeep(5)
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('${SHOPFLOW_REPO_URL:-https://github.com/meriem52/cloud-native-platform.git}')
+                }
+                branch('refs/heads/${SHOPFLOW_BRANCH:-main}')
+              }
+            }
+            scriptPath('ci/jenkins/shared-library/test/selftest.Jenkinsfile')
+            lightweight(true)
           }
         }
       }
