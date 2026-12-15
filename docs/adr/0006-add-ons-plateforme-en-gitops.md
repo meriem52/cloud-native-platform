@@ -23,8 +23,8 @@ le reprendre tel quel en GitOps reviendrait à industrialiser un composant sans 
   dans `deploy/platform/addons/*/addon.yaml` (chart, version épinglée, namespace) ; chaque cluster porte
   un **profil** (`local` pour kind, `aws` à venir) qui sélectionne `values-<profil>.yaml` et
   `manifests/<profil>/`.
-- Des **Applications multi-sources** : chart upstream non vendorisé + valeurs de ce dépôt (`$values`)
-  + manifestes complémentaires optionnels. Mettre à jour un add-on = changer une version dans Git.
+- Des **Applications multi-sources** : chart upstream non vendorisé + valeurs de ce dépôt (`$values`),
+  puis manifestes complémentaires optionnels. Mettre à jour un add-on = changer une version dans Git.
 - Profil `local` : external-dns avec le fournisseur `inmemory` (aucune zone réelle touchée),
   cert-manager avec une AC interne amorcée par un émetteur auto-signé, metrics-server tolérant les
   certificats auto-signés des kubelets.

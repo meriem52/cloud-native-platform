@@ -186,7 +186,7 @@ jobs:
             name: smoke
             namespace: addons-smoke
             annotations:
-              external-dns.alpha.kubernetes.io/target: 127.0.0.1
+              external-dns.kubernetes.io/target: 127.0.0.1
           spec:
             rules:
               - host: smoke.shopflow.local
