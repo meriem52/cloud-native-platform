@@ -48,7 +48,8 @@ spec:
 
 Un Ingress ou un Service annoté `external-dns.kubernetes.io/hostname` sous `shopflow.local`
 est publié par external-dns (préfixe d'annotation `external-dns.kubernetes.io/` depuis external-dns
-v0.22 ; l'ancien préfixe `external-dns.alpha.kubernetes.io/` est ignoré par défaut) ; en local, les enregistrements calculés apparaissent dans ses logs :
+v0.22 ; l'ancien préfixe `external-dns.alpha.kubernetes.io/` est ignoré par défaut) ;
+en local, les enregistrements calculés apparaissent dans ses logs :
 
 ```bash
 kubectl -n external-dns logs deploy/external-dns | grep shopflow.local
