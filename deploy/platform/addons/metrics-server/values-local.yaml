@@ -1,0 +1,7 @@
+# Profil local (kind) : les kubelets présentent des certificats auto-signés sans SAN d'IP.
+replicas: 1
+podDisruptionBudget:
+  enabled: false
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP

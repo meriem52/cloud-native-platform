@@ -1,0 +1,8 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+name: metrics-server
+namespace: kube-system
+manifests: false
+chart:
+  repoURL: https://kubernetes-sigs.github.io/metrics-server
+  name: metrics-server
+  version: 3.13.1

@@ -1,0 +1,8 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+name: cert-manager
+namespace: cert-manager
+manifests: true
+chart:
+  repoURL: https://charts.jetstack.io
+  name: cert-manager
+  version: v1.21.3

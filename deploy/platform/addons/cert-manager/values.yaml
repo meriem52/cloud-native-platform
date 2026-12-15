@@ -1,0 +1,23 @@
+# Valeurs communes du chart cert-manager (https://cert-manager.io/docs/installation/helm/).
+crds:
+  enabled: true
+  # Les CRD survivent à la suppression de l'Application : pas de perte des Certificates.
+  keep: true
+# Le Job startupapicheck est un hook Helm post-install ; Argo CD vérifie déjà la santé
+# du webhook avant la vague suivante, il est donc inutile.
+startupapicheck:
+  enabled: false
+global:
+  leaderElection:
+    namespace: cert-manager
+resources:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 256Mi}
+webhook:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+cainjector:
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 256Mi}

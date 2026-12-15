@@ -1,0 +1,8 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+name: external-dns
+namespace: external-dns
+manifests: false
+chart:
+  repoURL: https://kubernetes-sigs.github.io/external-dns
+  name: external-dns
+  version: 1.23.0

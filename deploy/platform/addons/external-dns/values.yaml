@@ -1,0 +1,10 @@
+# Valeurs communes du chart external-dns (https://kubernetes-sigs.github.io/external-dns/).
+sources: [service, ingress]
+# sync : external-dns supprime aussi les enregistrements dont il est propriétaire (registre TXT).
+policy: sync
+registry: txt
+txtPrefix: _extdns.
+interval: 1m
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 128Mi}
