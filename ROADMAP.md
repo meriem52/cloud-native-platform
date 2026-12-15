@@ -58,7 +58,9 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J28 — ApplicationSets par environnement et par service, sync waves et hooks
 - [x] J29 — Promotion d'images automatisée (Argo CD Image Updater ou PR de promotion via CI)
 - [x] J29b — Jenkins shared library (étapes réutilisables build/scan/promote) et pipeline de promotion GitOps déclenché par tag
-- [ ] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, ingress, metrics-server
+- [x] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, metrics-server (profil local)
+- [ ] J30b — Contrôleur d'entrée en GitOps : migration d'ingress-nginx (retiré en mars 2026) vers Gateway API, kind et Tilt compris
+- [ ] J30c — Profil `aws` des add-ons : rôles Pod Identity Terraform pour external-dns et cert-manager (DNS-01 Route53), émetteurs Let's Encrypt
 
 ## P6 — Observabilité
 

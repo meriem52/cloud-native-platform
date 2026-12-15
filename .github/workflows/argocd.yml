@@ -2,13 +2,25 @@ name: Argo CD
 
 # Valide les manifestes GitOps puis installe Argo CD sur kind et vérifie que l'app-of-apps
 # génère bien une Application par (environnement × service), avec les bonnes politiques.
+# Les add-ons plateforme (cert-manager, external-dns, metrics-server) sont installés et testés
+# fonctionnellement dans un cluster dédié, à la révision de la PR.
 
 on:
   pull_request:
-    paths: ["deploy/argocd/**", "deploy/helm/values/**", "scripts/argocd-up.sh", ".github/workflows/argocd.yml"]
+    paths:
+      - "deploy/argocd/**"
+      - "deploy/helm/values/**"
+      - "deploy/platform/**"
+      - "scripts/argocd-up.sh"
+      - ".github/workflows/argocd.yml"
   push:
     branches: [main]
-    paths: ["deploy/argocd/**", "deploy/helm/values/**", "scripts/argocd-up.sh", ".github/workflows/argocd.yml"]
+    paths:
+      - "deploy/argocd/**"
+      - "deploy/helm/values/**"
+      - "deploy/platform/**"
+      - "scripts/argocd-up.sh"
+      - ".github/workflows/argocd.yml"
 
 permissions:
   contents: read
@@ -38,7 +50,16 @@ jobs:
         run: |
           kubeconform -strict -summary -schema-location default \
             -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            deploy/argocd/root.yaml deploy/argocd/apps/
+            deploy/argocd/root.yaml deploy/argocd/apps/ deploy/platform/addons/*/manifests/
+      - name: Every add-on declares a pinned chart
+        run: |
+          for f in deploy/platform/addons/*/addon.yaml; do
+            dir=$(basename "$(dirname "$f")")
+            test "$(yq '.name' "$f")" = "$dir"
+            yq -e '.namespace and .chart.repoURL and .chart.name and (.manifests | type == "!!bool")' "$f" >/dev/null
+            version=$(yq '.chart.version' "$f")
+            [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error file=$f::unpinned chart version '$version'"; exit 1; }
+          done
 
   kind:
     name: app-of-apps on kind
@@ -95,3 +116,97 @@ jobs:
           kubectl -n argocd get applicationset shopflow-services -o yaml || true
           kubectl -n argocd logs deploy/argocd-applicationset-controller --tail=100 || true
           kubectl -n argocd logs statefulset/argocd-application-controller --tail=100 || true
+
+  platform-addons:
+    name: platform add-ons on kind
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: platform
+          version: v0.30.0
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Install Argo CD
+        run: ROOT_APP=false ./scripts/argocd-up.sh
+      - name: Apply the platform project and ApplicationSet at the tested revision
+        # L'ApplicationSet suit HEAD (main) ; on l'épingle ici sur la révision de la PR.
+        run: |
+          sed -e "s|revision: HEAD|revision: ${REVISION}|" -e "s|targetRevision: HEAD|targetRevision: ${REVISION}|" \
+            deploy/argocd/apps/05-platform.yaml | kubectl apply -f -
+      - name: One Application per add-on, Synced and Healthy
+        run: |
+          expected=$(find deploy/platform/addons -mindepth 1 -maxdepth 1 -type d | wc -l)
+          for _ in $(seq 1 60); do
+            count=$(kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-platform --no-headers 2>/dev/null | wc -l)
+            [ "$count" -eq "$expected" ] && break
+            sleep 5
+          done
+          test "$count" -eq "$expected"
+          for app in $(kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-platform -o name); do
+            kubectl -n argocd wait "$app" --for=jsonpath='{.status.sync.status}'=Synced --timeout=10m
+            kubectl -n argocd wait "$app" --for=jsonpath='{.status.health.status}'=Healthy --timeout=10m
+          done
+          kubectl -n argocd get applications -L shopflow.io/addon,shopflow.io/cluster
+      - name: metrics-server serves the metrics API
+        run: |
+          kubectl wait apiservice/v1beta1.metrics.k8s.io --for=condition=Available --timeout=3m
+          for _ in $(seq 1 30); do kubectl top nodes && exit 0; sleep 10; done
+          exit 1
+      - name: cert-manager issues a certificate from the local CA
+        run: |
+          kubectl wait clusterissuer/shopflow-local-ca --for=condition=Ready --timeout=3m
+          kubectl create namespace addons-smoke
+          kubectl apply -f - <<'YAML'
+          apiVersion: cert-manager.io/v1
+          kind: Certificate
+          metadata:
+            name: smoke
+            namespace: addons-smoke
+          spec:
+            secretName: smoke-tls
+            dnsNames: [smoke.shopflow.local]
+            issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: shopflow-local-ca}
+          YAML
+          kubectl -n addons-smoke wait certificate/smoke --for=condition=Ready --timeout=3m
+          kubectl -n addons-smoke get secret smoke-tls -o jsonpath='{.data.tls\.crt}' | base64 -d \
+            | openssl x509 -noout -issuer -ext subjectAltName | tee /dev/stderr | grep -q 'ShopFlow local CA'
+      - name: external-dns computes records for annotated Ingresses
+        run: |
+          kubectl apply -f - <<'YAML'
+          apiVersion: networking.k8s.io/v1
+          kind: Ingress
+          metadata:
+            name: smoke
+            namespace: addons-smoke
+            annotations:
+              external-dns.kubernetes.io/target: 127.0.0.1
+          spec:
+            rules:
+              - host: smoke.shopflow.local
+                http:
+                  paths:
+                    - path: /
+                      pathType: Prefix
+                      backend: {service: {name: smoke, port: {number: 80}}}
+          YAML
+          for _ in $(seq 1 30); do
+            kubectl -n external-dns logs deploy/external-dns | grep -q 'smoke.shopflow.local' && exit 0
+            sleep 10
+          done
+          kubectl -n external-dns logs deploy/external-dns --tail=50
+          exit 1
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n argocd get applications,applicationsets,appprojects -o wide || true
+          kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-platform -o yaml || true
+          kubectl -n argocd logs deploy/argocd-applicationset-controller --tail=100 || true
+          kubectl -n argocd logs statefulset/argocd-application-controller --tail=100 || true
+          kubectl get pods -A -o wide || true

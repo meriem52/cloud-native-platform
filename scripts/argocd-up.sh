@@ -2,10 +2,12 @@
 # Installe Argo CD (chart Helm OCI officiel) puis l'Application racine app-of-apps.
 # Usage : ./scripts/argocd-up.sh            (suit la branche par défaut)
 #         REVISION=<sha|branche> ./scripts/argocd-up.sh   (teste une révision précise)
+#         ROOT_APP=false ./scripts/argocd-up.sh           (Argo CD seul, sans Application racine)
 set -euo pipefail
 
 ARGOCD_CHART_VERSION="${ARGOCD_CHART_VERSION:-10.20.9}"
 REVISION="${REVISION:-HEAD}"
+ROOT_APP="${ROOT_APP:-true}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\033[36m==>\033[0m %s\n' "$*"; }
@@ -17,8 +19,10 @@ helm upgrade --install argocd oci://ghcr.io/argoproj/argo-helm/argo-cd \
   -f "${ROOT}/deploy/argocd/install/values.yaml" \
   --wait --timeout 10m
 
-log "Applying the root Application (revision ${REVISION})"
-sed "s|targetRevision: HEAD|targetRevision: ${REVISION}|" "${ROOT}/deploy/argocd/root.yaml" | kubectl apply -f -
+if [[ "$ROOT_APP" == "true" ]]; then
+  log "Applying the root Application (revision ${REVISION})"
+  sed "s|targetRevision: HEAD|targetRevision: ${REVISION}|" "${ROOT}/deploy/argocd/root.yaml" | kubectl apply -f -
+fi
 
 cat <<MSG
 

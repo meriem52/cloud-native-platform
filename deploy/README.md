@@ -8,6 +8,7 @@ make kind-load   # build des 4 images et push vers localhost:5001/shopflow-<serv
 make kind-down
 ```
 
+- Add-ons plateforme (cert-manager, external-dns, metrics-server) : voir [`platform/`](platform/README.md).
 - [`kind/cluster.yaml`](kind/cluster.yaml) : topologie du cluster. Les workers portent un label de zone
   pour tester les règles de répartition (`topologySpreadConstraints`) du chart Helm.
 - Les ports 80/443 du control-plane sont publiés sur l'hôte : l'ingress répond sur `http://localhost`.

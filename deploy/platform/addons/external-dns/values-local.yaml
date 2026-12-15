@@ -1,0 +1,9 @@
+# Profil local (kind) : fournisseur en mémoire, aucune zone DNS réelle n'est modifiée.
+# Les enregistrements calculés sont visibles dans les logs (niveau debug).
+provider:
+  name: inmemory
+domainFilters: [shopflow.local]
+txtOwnerId: shopflow-local
+logLevel: debug
+extraArgs:
+  - --inmemory-zone=shopflow.local
