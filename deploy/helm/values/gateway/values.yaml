@@ -5,17 +5,23 @@ env:
   CATALOG_URL: http://catalog
   ORDERS_URL: http://orders
   INVENTORY_URL: http://inventory
-ingress:
+httpRoute:
   enabled: true
-  className: nginx
   path: /api
-  pathType: Prefix
+  pathType: PathPrefix
+  timeouts:
+    request: 30s
 networkPolicy:
   enabled: true
+  # Seuls les proxys Envoy du Gateway « shopflow » joignent la gateway.
   ingressFrom:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: ingress-nginx
+          kubernetes.io/metadata.name: envoy-gateway-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: proxy
+          gateway.envoyproxy.io/owning-gateway-name: shopflow
   egressTo:
     - to:
         - podSelector:

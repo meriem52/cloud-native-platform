@@ -12,11 +12,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\033[36m==>\033[0m %s\n' "$*"; }
 
+# Route vers l'interface uniquement si le Gateway partagé existe (scripts/gateway-up.sh).
+route=()
+if kubectl -n envoy-gateway-system get gateway shopflow >/dev/null 2>&1; then
+  route=(--set server.httproute.enabled=true)
+fi
+
 log "Installing Argo CD chart ${ARGOCD_CHART_VERSION}"
 helm upgrade --install argocd oci://ghcr.io/argoproj/argo-helm/argo-cd \
   --version "$ARGOCD_CHART_VERSION" \
   --namespace argocd --create-namespace \
-  -f "${ROOT}/deploy/argocd/install/values.yaml" \
+  -f "${ROOT}/deploy/argocd/install/values.yaml" "${route[@]}" \
   --wait --timeout 10m
 
 if [[ "$ROOT_APP" == "true" ]]; then
@@ -28,5 +34,5 @@ cat <<MSG
 
 Argo CD est installé. Mot de passe admin initial :
   kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
-Interface (avec ingress-nginx) : http://argocd.localhost
+Interface (via le Gateway « shopflow ») : http://argocd.localhost
 MSG

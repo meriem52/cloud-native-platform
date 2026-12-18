@@ -11,3 +11,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0004](0004-jenkins-en-complement-de-github-actions.md) | Jenkins en complément de GitHub Actions | accepté |
 | [0005](0005-bibliotheque-partagee-jenkins.md) | Bibliothèque partagée Jenkins et promotion déclenchée par tag | accepté |
 | [0006](0006-add-ons-plateforme-en-gitops.md) | Add-ons plateforme gérés en GitOps | accepté |
+| [0007](0007-gateway-api-avec-envoy-gateway.md) | Point d'entrée Gateway API avec Envoy Gateway | accepté |

@@ -2,7 +2,7 @@ name: Argo CD
 
 # Valide les manifestes GitOps puis installe Argo CD sur kind et vérifie que l'app-of-apps
 # génère bien une Application par (environnement × service), avec les bonnes politiques.
-# Les add-ons plateforme (cert-manager, external-dns, metrics-server) sont installés et testés
+# Les add-ons plateforme (cert-manager, external-dns, metrics-server, envoy-gateway) sont installés et testés
 # fonctionnellement dans un cluster dédié, à la révision de la PR.
 
 on:
@@ -202,10 +202,72 @@ jobs:
           done
           kubectl -n external-dns logs deploy/external-dns --tail=50
           exit 1
+      - name: Envoy Gateway programs the shared Gateway and routes traffic (HTTPRoute)
+        run: |
+          kubectl wait gatewayclass/envoy-gateway --for=condition=Accepted --timeout=3m
+          kubectl -n envoy-gateway-system wait gateway/shopflow --for=condition=Programmed --timeout=3m
+          kubectl create namespace shopflow-dev
+          kubectl apply -f - <<'YAML'
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: echo
+            namespace: shopflow-dev
+          spec:
+            selector: {matchLabels: {app: echo}}
+            template:
+              metadata: {labels: {app: echo}}
+              spec:
+                containers:
+                  - name: echo
+                    image: registry.k8s.io/e2e-test-images/agnhost:2.53
+                    args: [netexec, --http-port=8080]
+                    ports: [{containerPort: 8080}]
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: echo
+            namespace: shopflow-dev
+          spec:
+            selector: {app: echo}
+            ports: [{port: 80, targetPort: 8080}]
+          ---
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            name: echo
+            namespace: shopflow-dev
+          spec:
+            parentRefs: [{name: shopflow, namespace: envoy-gateway-system, sectionName: http}]
+            hostnames: [echo.shopflow.local]
+            rules:
+              - matches: [{path: {type: PathPrefix, value: /}}]
+                backendRefs: [{name: echo, port: 80}]
+          YAML
+          kubectl -n shopflow-dev rollout status deploy/echo --timeout=3m
+          node_ip=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+          for _ in $(seq 1 30); do
+            if curl -fsS -H 'Host: echo.shopflow.local' "http://${node_ip}:30080/hostname"; then break; fi
+            sleep 5
+          done
+          curl -fsS -H 'Host: echo.shopflow.local' "http://${node_ip}:30080/hostname" | grep -q '^echo-'
+          # Un hôte non déclaré par la route n'est pas servi.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: other.shopflow.local' "http://${node_ip}:30080/")" = 404
+      - name: external-dns publishes HTTPRoute hostnames
+        run: |
+          for _ in $(seq 1 30); do
+            kubectl -n external-dns logs deploy/external-dns | grep -q 'echo.shopflow.local' && exit 0
+            sleep 10
+          done
+          kubectl -n external-dns logs deploy/external-dns --tail=50
+          exit 1
       - name: Diagnostics on failure
         if: failure()
         run: |
           kubectl -n argocd get applications,applicationsets,appprojects -o wide || true
+          kubectl get gatewayclass,gateway,httproute -A -o yaml || true
+          kubectl -n envoy-gateway-system logs deploy/envoy-gateway --tail=100 || true
           kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-platform -o yaml || true
           kubectl -n argocd logs deploy/argocd-applicationset-controller --tail=100 || true
           kubectl -n argocd logs statefulset/argocd-application-controller --tail=100 || true

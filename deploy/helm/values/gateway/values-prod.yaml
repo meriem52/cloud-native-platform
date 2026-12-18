@@ -7,8 +7,6 @@ autoscaling:
 podDisruptionBudget:
   enabled: true
   maxUnavailable: 1
-ingress:
-  host: shopflow.example.com
-  tls:
-    - secretName: shopflow-tls
-      hosts: [shopflow.example.com]
+# Le TLS est terminé par le listener HTTPS du Gateway (profil aws, J30c), plus par la route.
+httpRoute:
+  hostnames: [shopflow.example.com]

@@ -13,7 +13,7 @@ deploy/argocd/
 ## Démarrage
 
 ```bash
-make kind-up                  # cluster local avec ingress-nginx
+make kind-up                  # cluster local avec Envoy Gateway (Gateway « shopflow »)
 ./scripts/argocd-up.sh        # Argo CD + Application racine
 ```
 
@@ -26,7 +26,7 @@ make kind-up                  # cluster local avec ingress-nginx
   synchro manuelle, bloquée le week-end par une *sync window*.
 - **Sync waves** : AppProject (-10), services métier (0), `orders` (1), `gateway` (2). La santé
   des Applications enfant est déclarée dans `argocd-cm` pour que les vagues s'attendent.
-- **Add-ons plateforme** : cert-manager, external-dns et metrics-server sont déployés par
+- **Add-ons plateforme** : cert-manager, external-dns, metrics-server et envoy-gateway sont déployés par
   l'ApplicationSet `platform-addons` (vague -5) dans le projet `platform`, avant les services.
   Détails dans [`deploy/platform`](../platform/README.md).
 - **Hook PostSync** : en `dev`, un Job de smoke test interroge la sonde de readiness du service ;

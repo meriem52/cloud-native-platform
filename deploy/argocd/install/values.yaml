@@ -1,10 +1,17 @@
 # Valeurs du chart argo-cd (oci://ghcr.io/argoproj/argo-helm/argo-cd).
 # Profil « plateforme de dev » : un réplica par composant, pas de Dex (comptes locaux),
-# TLS terminé par l'ingress, ApplicationSet et notifications activés.
+# TLS terminé par le Gateway, ApplicationSet et notifications activés.
 global:
   domain: argocd.localhost
 
 configs:
+  # Dépôts de charts Helm OCI publics utilisés par les add-ons plateforme (repoURL sans oci://).
+  repositories:
+    envoyproxy:
+      name: envoyproxy
+      type: helm
+      url: docker.io/envoyproxy
+      enableOCI: "true"
   params:
     server.insecure: true
   cm:
@@ -33,9 +40,16 @@ dex:
   enabled: false
 
 server:
-  ingress:
-    enabled: true
-    ingressClassName: nginx
+  # Exposition par Gateway API : scripts/argocd-up.sh active la route si le cluster a le Gateway
+  # « shopflow » (cluster kind de dev). Interface : http://argocd.localhost
+  httproute:
+    enabled: false
+    parentRefs:
+      - name: shopflow
+        namespace: envoy-gateway-system
+        sectionName: http
+    hostnames:
+      - argocd.localhost
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}

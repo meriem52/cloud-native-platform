@@ -1,0 +1,76 @@
+# Profil local (kind) : une GatewayClass Envoy Gateway et un Gateway partagé « shopflow ».
+# Le data plane Envoy est exposé en NodePort fixe (30080) ; deploy/kind/cluster.yaml publie ce
+# port du control-plane sur le port 80 de l'hôte : http://localhost répond comme avec ingress-nginx.
+# Vague 1 : appliquée après le chart (vague 0), donc une fois les CRD et le contrôleur en place.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: shopflow-local
+  namespace: envoy-gateway-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 1
+        container:
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+      envoyService:
+        type: NodePort
+        # Cluster : le port publié sur le control-plane atteint le proxy quel que soit son nœud.
+        externalTrafficPolicy: Cluster
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - port: 80
+                  nodePort: 30080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy-gateway
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: shopflow-local
+    namespace: envoy-gateway-system
+---
+# Point d'entrée unique des services. Seuls les namespaces ShopFlow peuvent y attacher des routes.
+# external-dns publie les noms des HTTPRoute sous shopflow.local vers la cible annotée.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shopflow
+  namespace: envoy-gateway-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    external-dns.kubernetes.io/target: 127.0.0.1
+spec:
+  gatewayClassName: envoy-gateway
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [shopflow, shopflow-dev, shopflow-staging, shopflow-prod]

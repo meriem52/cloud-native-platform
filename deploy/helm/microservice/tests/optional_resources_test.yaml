@@ -24,14 +24,39 @@ tests:
     asserts:
       - equal: {path: "spec.maxReplicas", value: 6}
       - equal: {path: "spec.metrics[0].resource.target.averageUtilization", value: 70}
-  - it: renders the ingress with the nginx class
-    template: ingress.yaml
+  - it: does not create an HTTPRoute unless enabled
+    template: httproute.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: attaches the HTTPRoute to the shared gateway and the service port
+    template: httproute.yaml
+    set:
+      httpRoute.enabled: true
+      httpRoute.path: /api
+      httpRoute.hostnames: [shopflow.localtest.me]
+      httpRoute.timeouts: {request: 15s}
+    asserts:
+      - isKind: {of: HTTPRoute}
+      - equal: {path: "apiVersion", value: gateway.networking.k8s.io/v1}
+      - equal:
+          path: "spec.parentRefs[0]"
+          value: {name: shopflow, namespace: envoy-gateway-system, sectionName: http}
+      - equal: {path: "spec.hostnames[0]", value: shopflow.localtest.me}
+      - equal: {path: "spec.rules[0].matches[0].path", value: {type: PathPrefix, value: /api}}
+      - equal: {path: "spec.rules[0].backendRefs[0]", value: {name: orders, port: 80}}
+      - equal: {path: "spec.rules[0].timeouts.request", value: 15s}
+  - it: omits hostnames when none are set (all names of the listener)
+    template: httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - notExists: {path: "spec.hostnames"}
+  - it: rejects the removed ingress values (schema)
+    template: httproute.yaml
     set:
       ingress.enabled: true
-      ingress.host: shopflow.localtest.me
     asserts:
-      - equal: {path: "spec.ingressClassName", value: nginx}
-      - equal: {path: "spec.rules[0].host", value: shopflow.localtest.me}
+      - failedTemplate: {}
   - it: always allows DNS egress in the network policy
     template: networkpolicy.yaml
     set:

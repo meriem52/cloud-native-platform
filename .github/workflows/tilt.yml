@@ -1,14 +1,33 @@
 name: Tilt
 
 # Exécute la boucle de dev interne comme un développeur : kind + `tilt ci` construit les
-# images, déploie les dépendances et les 4 services, et attend que tout soit prêt.
+# images, déploie les dépendances et les 4 services, et attend que tout soit prêt ; l'API est
+# ensuite testée via un port-forward puis via le Gateway (http://localhost/api).
 
 on:
   pull_request:
-    paths: ["Tiltfile", "deploy/dev/**", "deploy/helm/**", "services/**", "scripts/kind-*.sh", ".github/workflows/tilt.yml"]
+    paths:
+      - Tiltfile
+      - deploy/dev/**
+      - deploy/helm/**
+      - deploy/kind/**
+      - deploy/platform/addons/envoy-gateway/**
+      - services/**
+      - scripts/kind-*.sh
+      - scripts/gateway-up.sh
+      - .github/workflows/tilt.yml
   push:
     branches: [main]
-    paths: ["Tiltfile", "deploy/dev/**", "deploy/helm/**", "services/**", "scripts/kind-*.sh", ".github/workflows/tilt.yml"]
+    paths:
+      - Tiltfile
+      - deploy/dev/**
+      - deploy/helm/**
+      - deploy/kind/**
+      - deploy/platform/addons/envoy-gateway/**
+      - services/**
+      - scripts/kind-*.sh
+      - scripts/gateway-up.sh
+      - .github/workflows/tilt.yml
 
 permissions:
   contents: read
@@ -47,8 +66,16 @@ jobs:
         run: |
           kubectl -n shopflow-dev port-forward svc/gateway 8080:80 >/tmp/pf.log 2>&1 &
           BASE_URL=http://localhost:8080 ./scripts/smoke-test.sh
+      - name: Same API through the Gateway (http://localhost/api, HTTPRoute)
+        run: |
+          for _ in $(seq 1 30); do
+            curl -fsS http://localhost/api/catalog/v1/products && exit 0
+            sleep 2
+          done
+          exit 1
       - name: Diagnostics on failure
         if: failure()
         run: |
           kubectl get pods -A -o wide || true
+          kubectl get gateway,httproute -A || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true

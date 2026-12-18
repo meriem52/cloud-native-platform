@@ -1,5 +1,6 @@
 # -*- mode: Python -*-
 # Boucle de dev interne sur kind : `make kind-up && tilt up`.
+# kind-up installe Envoy Gateway : la gateway est aussi joignable via http://localhost/api (HTTPRoute).
 # Chaque modification d'un service reconstruit son image, la pousse dans le registre
 # local et redéploie le chart Helm ; les tests unitaires du service sont relancés.
 
@@ -65,7 +66,6 @@ for svc in SERVICES:
         set=[
             'image.repository=%s' % image,
             'image.tag=tilt',
-            'ingress.host=localhost',
         ],
     ))
 
