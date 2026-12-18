@@ -36,7 +36,7 @@ logs: ## Suit les logs de la stack locale
 smoke: ## Lance le smoke test de bout en bout contre la stack locale
 	./scripts/smoke-test.sh
 
-kind-up: ## Crée le cluster kind local (registre localhost:5001 + ingress-nginx)
+kind-up: ## Crée le cluster kind local (registre localhost:5001 + Envoy Gateway)
 	./scripts/kind-up.sh
 
 kind-load: ## Construit et pousse les images des services dans le registre du cluster

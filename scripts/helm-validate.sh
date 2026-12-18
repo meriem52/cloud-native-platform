@@ -21,7 +21,12 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
   done
 done
 
-kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" "${OUT}"/*.yaml
+# Schémas des CRD (HTTPRoute de Gateway API) : catalogue communautaire datreeio/CRDs-catalog.
+CRD_SCHEMAS="${CRD_SCHEMAS:-https://raw.githubusercontent.com/datreeio/CRDs-catalog/main}"
+kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+  -schema-location default \
+  -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+  "${OUT}"/*.yaml
 
 # Choix assumés (voir deploy/helm/README.md) :
 #  - pas de limite CPU, pour éviter le throttling ;

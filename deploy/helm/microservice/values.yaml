@@ -80,14 +80,21 @@ service:
   type: ClusterIP
   port: 80
 
-ingress:
+# Exposition par Gateway API (HTTPRoute). Le Gateway « shopflow » est fourni par l'add-on
+# envoy-gateway (deploy/platform/addons/envoy-gateway) ; seuls les namespaces shopflow-* s'y attachent.
+httpRoute:
   enabled: false
-  className: nginx
   annotations: {}
-  host: ""
+  parentRefs:
+    - name: shopflow
+      namespace: envoy-gateway-system
+      sectionName: http
+  # Vide : la route répond pour tous les noms acceptés par le listener.
+  hostnames: []
   path: /
-  pathType: Prefix
-  tls: []
+  pathType: PathPrefix
+  # Délais Gateway API, ex. {request: 15s, backendRequest: 10s}.
+  timeouts: {}
 
 autoscaling:
   enabled: false

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Crée (ou réutilise) le cluster kind « shopflow » avec un registre local et ingress-nginx.
+# Crée (ou réutilise) le cluster kind « shopflow » avec un registre local et le contrôleur
+# Gateway API (Envoy Gateway, voir scripts/gateway-up.sh). Prérequis : docker, kind, kubectl, helm.
 # Idempotent : relancer le script ne casse rien.
 set -euo pipefail
 
 CLUSTER="${CLUSTER:-shopflow}"
 REG_NAME="kind-registry"
 REG_PORT="${REG_PORT:-5001}"
-INGRESS_NGINX_VERSION="${INGRESS_NGINX_VERSION:-controller-v1.13.3}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\033[36m==>\033[0m %s\n' "$*"; }
@@ -46,10 +46,9 @@ data:
     help: "https://kind.sigs.k8s.io/docs/user/local-registry/"
 YAML
 
-# 4. ingress-nginx (manifeste officiel pour kind)
-log "Installing ingress-nginx ${INGRESS_NGINX_VERSION}"
-kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX_VERSION}/deploy/static/provider/kind/deploy.yaml" >/dev/null
-kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
+# 4. Contrôleur d'entrée : Envoy Gateway et Gateway « shopflow », depuis la définition GitOps
+#    de l'add-on (ingress-nginx est retiré depuis mars 2026, voir ADR 0007).
+"${ROOT}/scripts/gateway-up.sh"
 
 log "Cluster ready"
 kubectl get nodes -o wide

@@ -1,0 +1,10 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files) et par scripts/gateway-up.sh.
+# Chart OCI : repoURL sans préfixe oci://, déclaré comme dépôt Helm OCI dans Argo CD
+# (deploy/argocd/install/values.yaml, configs.repositories).
+name: envoy-gateway
+namespace: envoy-gateway-system
+manifests: true
+chart:
+  repoURL: docker.io/envoyproxy
+  name: gateway-helm
+  version: v1.10.1

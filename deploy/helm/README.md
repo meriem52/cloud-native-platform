@@ -4,9 +4,9 @@ Un seul chart générique déploie les quatre services ; chaque service n'a que 
 
 ```text
 deploy/helm/
-├── microservice/            # chart : Deployment, Service, ServiceAccount, HPA, PDB, Ingress, NetworkPolicy
+├── microservice/            # chart : Deployment, Service, ServiceAccount, HPA, PDB, HTTPRoute, NetworkPolicy
 │   ├── values.schema.json   # contrat des valeurs (refuse par exemple un pod root)
-│   └── tests/               # tests helm-unittest (15 cas)
+│   └── tests/               # tests helm-unittest (24 cas)
 └── values/<service>/
     ├── values.yaml          # image, variables, secrets, NetworkPolicy du service
     ├── values-dev.yaml      # 1 réplica, logs debug
@@ -24,8 +24,23 @@ deploy/helm/
 - **Ressources** : requests CPU/mémoire/stockage éphémère, limites mémoire et stockage. Pas de limite
   CPU, pour éviter le throttling CFS (choix documenté dans `scripts/helm-validate.sh`).
 - **Réseau** : NetworkPolicy par service, deny implicite, DNS autorisé ; seule la gateway reçoit le
-  trafic de l'ingress, les services n'acceptent que la gateway.
+  trafic des proxys Envoy du `Gateway` `shopflow`, les services n'acceptent que la gateway.
 - **Images immuables** : tag par défaut = `appVersion`, `image.digest` prioritaire s'il est fourni.
+
+## Exposition (Gateway API)
+
+Le service s'expose par une `HTTPRoute` attachée au `Gateway` partagé `shopflow`
+([ADR 0007](../../docs/adr/0007-gateway-api-avec-envoy-gateway.md)) ; adresse et TLS relèvent du Gateway.
+
+```yaml
+httpRoute:
+  enabled: true
+  path: /api                  # PathPrefix par défaut
+  hostnames: [shopflow.example.com]   # vide : tous les noms acceptés par le listener
+  timeouts: {request: 30s}
+```
+
+L'ancienne clé `ingress` est refusée par `values.schema.json`.
 
 ## Validation
 

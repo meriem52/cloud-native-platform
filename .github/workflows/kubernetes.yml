@@ -1,14 +1,15 @@
 name: Kubernetes
 
 # Crée le cluster kind de développement avec les scripts du dépôt et vérifie qu'il est utilisable :
-# nœuds prêts, ingress-nginx disponible, images des services poussées dans le registre local.
+# nœuds prêts, Envoy Gateway et Gateway « shopflow » programmés, images des services poussées dans le
+# registre local, requête de bout en bout hôte -> Gateway -> gateway -> catalog.
 
 on:
   pull_request:
-    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", "scripts/gateway-up.sh", ".github/workflows/kubernetes.yml"]
   push:
     branches: [main]
-    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", ".github/workflows/kubernetes.yml"]
+    paths: ["deploy/**", "services/**", "scripts/kind-*.sh", "scripts/gateway-up.sh", ".github/workflows/kubernetes.yml"]
 
 permissions:
   contents: read
@@ -29,18 +30,21 @@ jobs:
           curl -sSfLo "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
           sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
           kind version
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
       - name: Create cluster (scripts/kind-up.sh)
         run: ./scripts/kind-up.sh
       - name: Script is idempotent
         run: ./scripts/kind-up.sh
-      - name: Nodes and ingress are ready
+      - name: Nodes and Gateway are ready
         run: |
           kubectl wait --for=condition=Ready nodes --all --timeout=120s
           test "$(kubectl get nodes --no-headers | wc -l)" -eq 3
-          kubectl -n ingress-nginx get deploy ingress-nginx-controller
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.19.0
+          kubectl wait gatewayclass/envoy-gateway --for=condition=Accepted --timeout=60s
+          kubectl -n envoy-gateway-system wait gateway/shopflow --for=condition=Programmed --timeout=60s
+          test "$(kubectl -n envoy-gateway-system get svc \
+            -l gateway.envoyproxy.io/owning-gateway-name=shopflow -o jsonpath='{.items[0].spec.ports[0].nodePort}')" = 30080
       - name: Build and push images to the local registry
         run: ./scripts/kind-load.sh catalog gateway
       - name: Deploy catalog and gateway with the Helm chart
@@ -49,10 +53,20 @@ jobs:
             helm upgrade --install "$svc" deploy/helm/microservice -n shopflow --create-namespace \
               -f "deploy/helm/values/$svc/values.yaml" -f "deploy/helm/values/$svc/values-dev.yaml" \
               --set image.repository="localhost:5001/shopflow-$svc" --set image.tag=dev \
-              --set ingress.host=localhost --wait --timeout 3m
+              --wait --timeout 3m
           done
           kubectl -n shopflow get pods -o wide
-      - name: Request through ingress-nginx -> gateway -> catalog (NetworkPolicies applied)
+      - name: HTTPRoute is accepted by the shared Gateway
+        run: |
+          for _ in $(seq 1 30); do
+            status=$(kubectl -n shopflow get httproute gateway \
+              -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}')
+            [ "$status" = "True" ] && exit 0
+            sleep 2
+          done
+          kubectl -n shopflow get httproute gateway -o yaml
+          exit 1
+      - name: Request through Envoy Gateway -> gateway -> catalog (NetworkPolicies applied)
         run: |
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost/api/catalog/v1/products; then exit 0; fi
@@ -63,4 +77,6 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A -o wide || true
+          kubectl get gatewayclass,gateway,httproute -A -o yaml || true
+          kubectl -n envoy-gateway-system logs deploy/envoy-gateway --tail=100 || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true

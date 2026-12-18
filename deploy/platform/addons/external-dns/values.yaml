@@ -1,5 +1,7 @@
 # Valeurs communes du chart external-dns (https://kubernetes-sigs.github.io/external-dns/).
-sources: [service, ingress]
+# gateway-httproute : noms des HTTPRoute attachées à un Gateway (cible : annotation
+# external-dns.kubernetes.io/target du Gateway, ou ses adresses).
+sources: [service, ingress, gateway-httproute]
 # sync : external-dns supprime aussi les enregistrements dont il est propriétaire (registre TXT).
 policy: sync
 registry: txt

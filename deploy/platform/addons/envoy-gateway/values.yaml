@@ -1,0 +1,15 @@
+# Valeurs communes du chart gateway-helm (https://gateway.envoyproxy.io/latest/install/gateway-helm-api/).
+# Le chart installe aussi les CRD Gateway API (v1.6.1, canal experimental) et la
+# ValidatingAdmissionPolicy « safe-upgrades » qui bloque un retour arrière des CRD.
+crds:
+  enabled: true
+deployment:
+  envoyGateway:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 512Mi}
+config:
+  envoyGateway:
+    logging:
+      level:
+        default: info
