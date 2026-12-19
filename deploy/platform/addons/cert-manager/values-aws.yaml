@@ -1,0 +1,16 @@
+# Profil aws (EKS) : défis ACME DNS-01 résolus dans Route53.
+# Identité AWS : rôle Pod Identity lié au ServiceAccount cert-manager/cert-manager
+# (infra/terraform/modules/platform-dns), sans clé ni annotation IRSA.
+# Vérification de propagation via des résolveurs publics uniquement : le résolveur du VPC
+# peut servir une vue privée ou en cache de la zone et retarder l'émission.
+dns01RecursiveNameservers: "1.1.1.1:53,8.8.8.8:53"
+dns01RecursiveNameserversOnly: true
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+webhook:
+  replicaCount: 2
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1

@@ -3,7 +3,8 @@ name: Argo CD
 # Valide les manifestes GitOps puis installe Argo CD sur kind et vérifie que l'app-of-apps
 # génère bien une Application par (environnement × service), avec les bonnes politiques.
 # Les add-ons plateforme (cert-manager, external-dns, metrics-server, envoy-gateway) sont installés et testés
-# fonctionnellement dans un cluster dédié, à la révision de la PR.
+# fonctionnellement dans un cluster dédié, à la révision de la PR. Le profil aws (EKS) est rendu et
+# validé hors cluster (job aws-profile) : aucun compte AWS n'est nécessaire.
 
 on:
   pull_request:
@@ -12,6 +13,7 @@ on:
       - "deploy/helm/values/**"
       - "deploy/platform/**"
       - "scripts/argocd-up.sh"
+      - "scripts/platform-render.sh"
       - ".github/workflows/argocd.yml"
   push:
     branches: [main]
@@ -20,6 +22,7 @@ on:
       - "deploy/helm/values/**"
       - "deploy/platform/**"
       - "scripts/argocd-up.sh"
+      - "scripts/platform-render.sh"
       - ".github/workflows/argocd.yml"
 
 permissions:
@@ -60,6 +63,61 @@ jobs:
             version=$(yq '.chart.version' "$f")
             [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error file=$f::unpinned chart version '$version'"; exit 1; }
           done
+
+  aws-profile:
+    name: platform add-ons, aws profile (rendered)
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Install kubeconform
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" kubeconform
+          sudo install -m 0755 "$RUNNER_TEMP/kubeconform" /usr/local/bin/kubeconform
+      - name: Render every add-on for each cluster profile
+        run: |
+          ./scripts/platform-render.sh aws-dev aws "$RUNNER_TEMP/aws-dev"
+          ./scripts/platform-render.sh local local "$RUNNER_TEMP/local"
+      - name: Rendered manifests are valid
+        env:
+          CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
+        run: |
+          kubeconform -strict -summary -ignore-missing-schemas -schema-location default \
+            -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            "$RUNNER_TEMP/aws-dev" "$RUNNER_TEMP/local"
+      - name: aws profile wires Route53, Pod Identity and Let's Encrypt
+        # Les ServiceAccounts doivent être ceux liés aux rôles IAM par infra/terraform/modules/platform-dns.
+        run: |
+          r="$RUNNER_TEMP/aws-dev"
+          sel() { yq "select(.kind == \"$2\" and .metadata.name == \"$3\")" "$r/$1.yaml"; }
+          test "$(sel external-dns ServiceAccount external-dns | yq '.metadata.namespace')" = external-dns
+          test "$(sel cert-manager ServiceAccount cert-manager | yq '.metadata.namespace')" = cert-manager
+          edns_args=$(sel external-dns Deployment external-dns | yq '.spec.template.spec.containers[0].args[]')
+          echo "$edns_args"
+          grep -qx -- '--provider=aws' <<<"$edns_args"
+          grep -qx -- '--domain-filter=dev.shopflow.example.com' <<<"$edns_args"
+          grep -qx -- '--txt-owner-id=shopflow-dev' <<<"$edns_args"
+          grep -qx -- '--aws-zone-type=public' <<<"$edns_args"
+          cm=$(sel cert-manager Deployment cert-manager)
+          yq '.spec.template.spec.containers[0].args[]' <<<"$cm" | grep -qx -- '--dns01-recursive-nameservers-only=true'
+          test "$(yq '.spec.template.spec.containers[0].env[] | select(.name == "AWS_REGION") | .value' <<<"$cm")" = eu-west-3
+          for issuer in letsencrypt-staging letsencrypt-prod; do
+            sel cert-manager ClusterIssuer "$issuer" | yq -e '.spec.acme.solvers[0].dns01.route53' >/dev/null
+          done
+          test "$(sel envoy-gateway EnvoyProxy shopflow-aws | yq '.spec.provider.kubernetes.envoyService.type')" = LoadBalancer
+          # Le domaine publié par external-dns est celui de la zone créée par Terraform (envs/dev).
+          grep -q '"dev.shopflow.example.com"' infra/terraform/envs/dev/variables.tf
+      - name: local profile is unchanged by the cluster layer
+        run: |
+          r="$RUNNER_TEMP/local"
+          yq 'select(.kind == "Deployment" and .metadata.name == "external-dns") | .spec.template.spec.containers[0].args[]' \
+            "$r/external-dns.yaml" | grep -qx -- '--provider=inmemory'
+          test -z "$(yq 'select(.kind == "ClusterIssuer" and .spec.acme)' "$r/cert-manager.yaml")"
 
   kind:
     name: app-of-apps on kind

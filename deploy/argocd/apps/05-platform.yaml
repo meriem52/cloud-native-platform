@@ -55,7 +55,8 @@ spec:
 ---
 # Une Application par (cluster × add-on). Les add-ons sont découverts dans
 # deploy/platform/addons/*/addon.yaml (chart, version épinglée, namespace) ; chaque cluster
-# déclare un profil qui sélectionne values-<profil>.yaml et manifests/<profil>/.
+# déclare un profil qui sélectionne values-<profil>.yaml et manifests/<profil>/ ; les valeurs propres
+# à un cluster (domaine, propriétaire DNS, région) vont dans deploy/platform/clusters/<cluster>/<add-on>.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -75,6 +76,11 @@ spec:
                 - cluster: local
                   server: https://kubernetes.default.svc
                   profile: local
+                # Cluster EKS de dev (infra/terraform/envs/dev), à activer une fois enregistré :
+                #   argocd cluster add <contexte-eks> --name aws-dev
+                # - cluster: aws-dev
+                #   server: <endpoint de l'API EKS>
+                #   profile: aws
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git
               revision: HEAD
@@ -108,7 +114,8 @@ spec:
             factor: 2
             maxDuration: 3m
       revisionHistoryLimit: 10
-  # Sources multiples : le chart upstream, les valeurs versionnées dans ce dépôt ($values)
+  # Sources multiples : le chart upstream, les valeurs versionnées dans ce dépôt ($values :
+  # communes, puis profil, puis cluster ; un fichier absent est ignoré)
   # et, si l'add-on en a, des manifestes complémentaires propres au profil (ex. ClusterIssuer).
   templatePatch: |
     spec:
@@ -122,6 +129,7 @@ spec:
             valueFiles:
               - $values/{{ .path.path }}/values.yaml
               - $values/{{ .path.path }}/values-{{ .profile }}.yaml
+              - $values/deploy/platform/clusters/{{ .cluster }}/{{ .name }}.yaml
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD
           ref: values

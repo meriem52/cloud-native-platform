@@ -51,3 +51,42 @@ run "rejects_wildcard_resources" {
 
   expect_failures = [var.policy_statements]
 }
+
+run "allows_unscoped_route53_listing_only_alone" {
+  command = plan
+
+  variables {
+    policy_statements = [
+      { sid = "ListZones", actions = ["route53:ListHostedZones"], resources = ["*"] },
+      {
+        sid       = "ChangeTxtRecords"
+        actions   = ["route53:ChangeResourceRecordSets"]
+        resources = ["arn:aws:route53:::hostedzone/Z0123456789"]
+        conditions = [{
+          test     = "ForAllValues:StringEquals"
+          variable = "route53:ChangeResourceRecordSetsRecordTypes"
+          values   = ["TXT"]
+        }]
+      },
+    ]
+  }
+
+  assert {
+    condition     = aws_eks_pod_identity_association.this.service_account == "orders"
+    error_message = "Les actions de liste Route53 sur \"*\" et les conditions doivent être acceptées."
+  }
+}
+
+run "rejects_unscoped_resources_mixed_with_scopable_actions" {
+  command = plan
+
+  variables {
+    policy_statements = [{
+      sid       = "Mixed"
+      actions   = ["route53:ListHostedZones", "route53:ChangeResourceRecordSets"]
+      resources = ["*"]
+    }]
+  }
+
+  expect_failures = [var.policy_statements]
+}

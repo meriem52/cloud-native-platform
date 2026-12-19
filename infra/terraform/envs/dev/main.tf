@@ -70,3 +70,14 @@ module "orders_identity" {
   ]
   tags = local.tags
 }
+
+# DNS public du cluster : zone déléguée, external-dns et cert-manager (DNS-01) avec Pod Identity.
+# Après apply, déclarer les serveurs de noms (output dns_name_servers) dans la zone parente.
+module "platform_dns" {
+  source = "../../modules/platform-dns"
+
+  cluster_name  = module.eks.cluster_name
+  domain_name   = var.domain_name
+  force_destroy = true # dev : environnement jetable
+  tags          = local.tags
+}

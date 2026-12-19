@@ -7,7 +7,8 @@ infra/terraform/
 │   ├── network/      # VPC multi-AZ, sous-réseaux public / privé / données, NAT, VPC endpoints, flow logs
 │   ├── eks/          # EKS : API privée, Secrets chiffrés KMS, Access Entries, nœuds système Graviton, add-ons, Karpenter
 │   ├── data/         # RDS PostgreSQL 17 : chiffré, Multi-AZ, TLS forcé, mot de passe géré dans Secrets Manager
-│   └── workload-identity/  # EKS Pod Identity : un rôle IAM au moindre privilège par ServiceAccount
+│   ├── workload-identity/  # EKS Pod Identity : un rôle IAM au moindre privilège par ServiceAccount
+│   └── platform-dns/ # zone Route53 du cluster + rôles Pod Identity d'external-dns et de cert-manager (DNS-01)
 └── envs/
     └── dev/          # composition des modules pour l'environnement dev
 ```
@@ -30,8 +31,14 @@ infra/terraform/
 - **RDS** : mot de passe administrateur généré par RDS dans Secrets Manager (jamais dans l'état),
   `rds.force_ssl`, authentification IAM, Performance Insights, Enhanced Monitoring, stockage gp3
   auto-extensible, sauvegardes 7 jours minimum (validé par le module).
-- **Pod Identity** : le module refuse les actions `*` / `service:*` et les ressources `*`. Le rôle n'est
-  assumable que depuis le cluster déclaré (`aws:RequestTag/eks-cluster-name`).
+- **Pod Identity** : le module refuse les actions `*` / `service:*` et les ressources `*`, sauf pour les
+  actions de liste Route53 qu'AWS ne permet pas de restreindre (`ListHostedZones`, `ListHostedZonesByName`),
+  seules dans leur statement. Conditions IAM optionnelles par statement. Le rôle n'est assumable que
+  depuis le cluster déclaré (`aws:RequestTag/eks-cluster-name`).
+- **DNS des add-ons** (`platform-dns`, [ADR 0008](../../docs/adr/0008-dns-et-certificats-sur-aws.md)) :
+  zone publique dédiée au cluster ; external-dns n'écrit que dans cette zone, cert-manager n'y crée que
+  des `TXT` `_acme-challenge.*`. Après le premier `apply`, déléguer le sous-domaine depuis la zone
+  parente avec l'output `dns_name_servers`.
 
 ## Utilisation
 
