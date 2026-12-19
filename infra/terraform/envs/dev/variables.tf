@@ -21,3 +21,9 @@ variable "admin_principal_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "domain_name" {
+  description = "Sous-domaine public du cluster, délégué depuis la zone parente. Doit correspondre à domainFilters dans deploy/platform/clusters/aws-dev/external-dns.yaml."
+  type        = string
+  default     = "dev.shopflow.example.com"
+}

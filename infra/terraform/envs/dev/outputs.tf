@@ -22,3 +22,23 @@ output "orders_role_arn" {
   description = "Rôle IAM du ServiceAccount shopflow/orders."
   value       = module.orders_identity.role_arn
 }
+
+output "dns_zone_id" {
+  description = "Zone Route53 du cluster."
+  value       = module.platform_dns.zone_id
+}
+
+output "dns_name_servers" {
+  description = "Serveurs de noms à déléguer depuis la zone parente (enregistrement NS)."
+  value       = module.platform_dns.name_servers
+}
+
+output "external_dns_role_arn" {
+  description = "Rôle IAM du ServiceAccount external-dns/external-dns."
+  value       = module.platform_dns.external_dns_role_arn
+}
+
+output "cert_manager_role_arn" {
+  description = "Rôle IAM du ServiceAccount cert-manager/cert-manager."
+  value       = module.platform_dns.cert_manager_role_arn
+}

@@ -14,11 +14,21 @@ variable "service_account" {
 }
 
 variable "policy_statements" {
-  description = "Permissions IAM minimales du workload. Les actions génériques (\"*\" seul ou \"service:*\") sont refusées."
+  description = <<-EOT
+    Permissions IAM minimales du workload. Les actions génériques ("*" seul ou "service:*") sont refusées.
+    La ressource "*" n'est admise que pour les actions de la liste blanche (actions de lecture qu'AWS ne
+    permet pas de restreindre à une ressource, ex. route53:ListHostedZones), seules dans leur statement.
+    conditions : conditions IAM optionnelles (ex. types d'enregistrements DNS autorisés).
+  EOT
   type = list(object({
     sid       = string
     actions   = list(string)
     resources = list(string)
+    conditions = optional(list(object({
+      test     = string
+      variable = string
+      values   = list(string)
+    })), [])
   }))
 
   validation {
@@ -29,8 +39,15 @@ variable "policy_statements" {
   }
 
   validation {
-    condition     = alltrue([for s in var.policy_statements : !contains(s.resources, "*")])
-    error_message = "Moindre privilège : chaque statement doit cibler des ressources explicites."
+    # Liste blanche : actions sans support des permissions au niveau ressource
+    # (https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonroute53.html).
+    condition = alltrue([
+      for s in var.policy_statements : !contains(s.resources, "*") || (
+        length(s.resources) == 1 &&
+        alltrue([for a in s.actions : contains(["route53:ListHostedZones", "route53:ListHostedZonesByName"], a)])
+      )
+    ])
+    error_message = "Moindre privilège : chaque statement doit cibler des ressources explicites (\"*\" réservé aux actions de liste Route53 non restreignables, seules dans leur statement)."
   }
 }
 

@@ -1,0 +1,38 @@
+# Profil aws : émetteurs Let's Encrypt, défi DNS-01 dans Route53 (certificats wildcard possibles,
+# aucun port exposé pendant la validation). Identifiants ambiants : rôle Pod Identity du contrôleur,
+# limité aux TXT _acme-challenge de la zone du cluster. La zone est trouvée par nom
+# (route53:ListHostedZonesByName) : aucun identifiant de zone propre au cluster dans ces manifestes.
+# Pas d'e-mail ACME : Let's Encrypt n'envoie plus d'avis d'expiration ; le suivi passe par les
+# métriques de cert-manager (certmanager_certificate_expiration_timestamp_seconds).
+# Toujours valider avec letsencrypt-staging (limites de débit larges) avant letsencrypt-prod.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - dns01:
+          route53: {}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - dns01:
+          route53: {}

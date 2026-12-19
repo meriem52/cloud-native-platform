@@ -1,0 +1,12 @@
+# Profil aws (EKS) : enregistrements publiés dans Route53.
+# Identité AWS : rôle Pod Identity lié au ServiceAccount external-dns/external-dns
+# (infra/terraform/modules/platform-dns), autorisé sur la seule zone du cluster.
+# Le domaine (domainFilters) et le propriétaire TXT (txtOwnerId) sont propres à chaque cluster :
+# voir deploy/platform/clusters/<cluster>/external-dns.yaml.
+provider:
+  name: aws
+logLevel: info
+extraArgs:
+  - --aws-zone-type=public
+  # Lots de modifications plus petits : un enregistrement invalide ne bloque pas tout le lot.
+  - --aws-batch-change-size=100

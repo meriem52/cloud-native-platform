@@ -1,0 +1,6 @@
+# Cluster aws-dev (infra/terraform/envs/dev) : valeurs propres au cluster, appliquées après
+# values.yaml et values-aws.yaml.
+extraEnv:
+  # EKS Pod Identity ne fournit que les identifiants : la région du SDK vient de l'environnement.
+  - name: AWS_REGION
+    value: eu-west-3
