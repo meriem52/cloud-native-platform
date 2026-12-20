@@ -1,0 +1,34 @@
+# Valeurs communes du chart aws-load-balancer-controller
+# (https://kubernetes-sigs.github.io/aws-load-balancer-controller/).
+# Rôle : provisionner le NLB public du Gateway Envoy (Service LoadBalancer de classe service.k8s.aws/nlb).
+# Identité AWS : rôle Pod Identity lié au ServiceAccount kube-system/aws-load-balancer-controller
+# (infra/terraform/modules/load-balancer-controller), sans annotation IRSA.
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+replicaCount: 2
+podDisruptionBudget:
+  maxUnavailable: 1
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}
+# Nœuds système EKS (taint CriticalAddonsOnly, infra/terraform/modules/eks) : le contrôleur doit
+# tourner avant les nœuds Karpenter, comme coredns.
+nodeSelector:
+  node.shopflow.io/pool: system
+tolerations:
+  - key: CriticalAddonsOnly
+    operator: Exists
+    effect: NoSchedule
+# Certificat du webhook émis par cert-manager : sans cela, le chart génère une AC aléatoire à chaque
+# rendu et Argo CD verrait un écart permanent sur le Secret et les webhooks.
+enableCertManager: true
+# Le contrôleur ne prend que les Services qui le demandent (loadBalancerClass service.k8s.aws/nlb) :
+# pas de webhook qui détourne tous les Services LoadBalancer du cluster.
+enableServiceMutatorWebhook: false
+# L'exposition HTTP passe par Gateway API et Envoy (ADR 0007) : pas d'IngressClass ALB.
+createIngressClassResource: false
+ingressClassParams:
+  create: false
+# Cibles IP : le NLB envoie directement aux pods Envoy (VPC CNI), sans saut par un NodePort.
+defaultTargetType: ip

@@ -26,8 +26,9 @@ make kind-up                  # cluster local avec Envoy Gateway (Gateway « sho
   synchro manuelle, bloquée le week-end par une *sync window*.
 - **Sync waves** : AppProject (-10), services métier (0), `orders` (1), `gateway` (2). La santé
   des Applications enfant est déclarée dans `argocd-cm` pour que les vagues s'attendent.
-- **Add-ons plateforme** : cert-manager, external-dns, metrics-server et envoy-gateway sont déployés par
-  l'ApplicationSet `platform-addons` (vague -5) dans le projet `platform`, avant les services.
+- **Add-ons plateforme** : cert-manager, external-dns, metrics-server, envoy-gateway (et, sur EKS,
+  aws-load-balancer-controller) sont déployés par l'ApplicationSet `platform-addons` (vague -5) dans
+  le projet `platform`, avant les services.
   Détails dans [`deploy/platform`](../platform/README.md).
 - **Hook PostSync** : en `dev`, un Job de smoke test interroge la sonde de readiness du service ;
   une synchro n'est réussie que si le service répond. Le pod du hook a sa propre NetworkPolicy.

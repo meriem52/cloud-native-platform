@@ -1,6 +1,8 @@
 # Profil aws (EKS) : même Gateway « shopflow » qu'en local, exposé par un Network Load Balancer
-# public. Les noms des HTTPRoute attachées sont publiés par external-dns vers l'adresse de l'NLB
-# (status.addresses du Gateway) ; le listener HTTPS et son certificat wildcard viennent ensuite (J30d).
+# public créé par l'AWS Load Balancer Controller (add-on aws-load-balancer-controller). Les noms des
+# HTTPRoute attachées sont publiés par external-dns vers l'adresse du NLB (status.addresses du Gateway).
+# TLS terminé par Envoy avec le certificat wildcard Let's Encrypt du cluster (Secret
+# shopflow-gateway-tls, Certificate déclaré dans deploy/platform/clusters/<cluster>/cert-manager.yaml).
 # Vague 1 : appliquée après le chart (vague 0), donc une fois les CRD et le contrôleur en place.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
@@ -24,11 +26,16 @@ spec:
         minAvailable: 1
       envoyService:
         type: LoadBalancer
-        # Local : conserve l'IP source du client et évite un saut supplémentaire entre nœuds.
-        externalTrafficPolicy: Local
+        # Classe traitée par l'AWS Load Balancer Controller, et non par le contrôleur de service
+        # intégré à EKS (qui créerait un NLB en mode instance via les NodePorts).
+        loadBalancerClass: service.k8s.aws/nlb
         annotations:
-          service.beta.kubernetes.io/aws-load-balancer-type: nlb
-          service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+          # Cibles IP : le NLB envoie directement aux pods Envoy, sans saut par un NodePort.
+          service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+          service.beta.kubernetes.io/aws-load-balancer-attributes: load_balancing.cross_zone.enabled=true
+          # IP source du client conservée jusqu'à Envoy (journaux, limites de débit par IP).
+          service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
@@ -46,6 +53,8 @@ spec:
     namespace: envoy-gateway-system
 ---
 # Point d'entrée unique des services. Seuls les namespaces ShopFlow peuvent y attacher des routes.
+# Listener https sans hostname : il sert tous les noms de la zone du cluster avec le certificat
+# wildcard, sans valeur propre à un cluster dans ce manifeste.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -60,6 +69,24 @@ spec:
     - name: http
       protocol: HTTP
       port: 80
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [shopflow, shopflow-dev, shopflow-staging, shopflow-prod]
+    - name: https
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: shopflow-gateway-tls
       allowedRoutes:
         kinds:
           - kind: HTTPRoute

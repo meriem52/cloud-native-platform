@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rend hors cluster ce qu'Argo CD appliquerait pour les add-ons plateforme d'un cluster :
-# chart épinglé (addon.yaml) + values.yaml + values-<profil>.yaml + clusters/<cluster>/<add-on>.yaml,
+# chart épinglé (addon.yaml, ou addon.<profil>.yaml pour un add-on propre au profil) + values.yaml
+# + values-<profil>.yaml + clusters/<cluster>/<add-on>.yaml,
 # puis les manifestes manifests/<profil>/, dans le même ordre que l'ApplicationSet platform-addons.
 # Sert à valider en CI un profil sans cluster réel (ex. aws) et à relire un changement de valeurs.
 # Usage : ./scripts/platform-render.sh <cluster> <profil> <dossier de sortie>
@@ -21,11 +22,14 @@ mkdir -p "$out"
 if [[ -d "${PLATFORM}/clusters/${cluster}" ]]; then
   for f in "${PLATFORM}/clusters/${cluster}"/*.yaml; do
     addon="$(basename "$f" .yaml)"
-    [[ -f "${PLATFORM}/addons/${addon}/addon.yaml" ]] || { echo "error: ${f}: unknown add-on '${addon}'" >&2; exit 1; }
+    [[ -f "${PLATFORM}/addons/${addon}/addon.yaml" || -f "${PLATFORM}/addons/${addon}/addon.${profile}.yaml" ]] \
+      || { echo "error: ${f}: add-on '${addon}' is unknown or not enabled for profile '${profile}'" >&2; exit 1; }
   done
 fi
 
-for spec in "${PLATFORM}"/addons/*/addon.yaml; do
+# Mêmes motifs que le générateur git files de l'ApplicationSet.
+shopt -s nullglob
+for spec in "${PLATFORM}"/addons/*/addon.yaml "${PLATFORM}"/addons/*/addon."${profile}".yaml; do
   dir="$(dirname "$spec")"
   name="$(yq '.name' "$spec")"
   namespace="$(yq '.namespace' "$spec")"

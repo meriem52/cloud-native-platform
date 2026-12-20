@@ -16,3 +16,8 @@ output "statements" {
   description = "Statements IAM effectivement accordés (relus par les tests des modules appelants)."
   value       = var.policy_statements
 }
+
+output "managed_policy_arns" {
+  description = "Politiques gérées attachées au rôle, par nom."
+  value       = { for k, a in aws_iam_role_policy_attachment.managed : k => a.policy_arn }
+}

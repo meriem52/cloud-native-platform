@@ -1,0 +1,12 @@
+# Cluster aws-dev (infra/terraform/envs/dev) : valeurs propres au cluster, appliquées après values.yaml.
+# clusterName doit être égal à var.cluster_name de envs/dev (tags elbv2.k8s.aws/cluster des ressources
+# AWS et condition de la politique IAM).
+clusterName: shopflow-dev
+region: eu-west-3
+# VPC trouvé par tag (module network, Name = shopflow-<env>) : pas d'identifiant en dur, pas d'IMDS.
+vpcTags:
+  Name: shopflow-dev
+defaultTags:
+  project: shopflow
+  environment: dev
+  managed-by: aws-load-balancer-controller

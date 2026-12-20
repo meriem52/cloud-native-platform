@@ -61,7 +61,8 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J30 — Add-ons plateforme gérés en GitOps : cert-manager, external-dns, metrics-server (profil local)
 - [x] J30b — Contrôleur d'entrée en GitOps : migration d'ingress-nginx (retiré en mars 2026) vers Gateway API, kind et Tilt compris
 - [x] J30c — Profil `aws` des add-ons : rôles Pod Identity Terraform pour external-dns et cert-manager (DNS-01 Route53), émetteurs Let's Encrypt
-- [ ] J30d — Exposition sur EKS : cluster `aws-dev` dans Argo CD, `Gateway` HTTPS (wildcard Let's Encrypt), AWS Load Balancer Controller
+- [x] J30d — Exposition sur EKS : `Gateway` HTTPS (wildcard Let's Encrypt), AWS Load Balancer Controller (NLB en cibles IP), add-ons par profil
+- [ ] J30e — Cluster `aws-dev` dans Argo CD (Secret de cluster, rôle IAM, Access Entry EKS), routes en HTTPS et redirection HTTP
 
 ## P6 — Observabilité
 
