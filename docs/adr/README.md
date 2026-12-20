@@ -13,3 +13,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0006](0006-add-ons-plateforme-en-gitops.md) | Add-ons plateforme gérés en GitOps | accepté |
 | [0007](0007-gateway-api-avec-envoy-gateway.md) | Point d'entrée Gateway API avec Envoy Gateway | accepté |
 | [0008](0008-dns-et-certificats-sur-aws.md) | DNS public et certificats sur AWS : Route53, Pod Identity et Let's Encrypt DNS-01 | accepté |
+| [0009](0009-exposition-https-sur-eks.md) | Exposition HTTPS sur EKS : AWS Load Balancer Controller, NLB en cibles IP et TLS dans Envoy | accepté |

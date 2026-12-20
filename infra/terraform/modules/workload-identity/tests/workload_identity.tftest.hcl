@@ -90,3 +90,37 @@ run "rejects_unscoped_resources_mixed_with_scopable_actions" {
 
   expect_failures = [var.policy_statements]
 }
+
+run "attaches_vendor_managed_policies" {
+  command = plan
+
+  variables {
+    policy_statements   = []
+    managed_policy_arns = { vendor = "arn:aws:iam::123456789012:policy/vendor-reference" }
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.this) == 0 && aws_iam_role_policy_attachment.managed["vendor"].policy_arn == "arn:aws:iam::123456789012:policy/vendor-reference"
+    error_message = "Sans statement, seule la politique gérée doit être attachée (pas de politique inline vide)."
+  }
+}
+
+run "rejects_role_without_permissions" {
+  command = plan
+
+  variables {
+    policy_statements = []
+  }
+
+  expect_failures = [var.managed_policy_arns]
+}
+
+run "rejects_non_policy_arns" {
+  command = plan
+
+  variables {
+    managed_policy_arns = { vendor = "arn:aws:iam::123456789012:role/not-a-policy" }
+  }
+
+  expect_failures = [var.managed_policy_arns]
+}

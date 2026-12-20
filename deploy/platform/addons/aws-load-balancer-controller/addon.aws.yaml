@@ -1,0 +1,11 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files). Fichier addon.<profil>.yaml :
+# add-on propre au profil aws, absent des clusters local (aucune API AWS sur kind).
+# La politique IAM du contrôleur suit l'appVersion du chart : à chaque montée de version, remplacer
+# infra/terraform/modules/load-balancer-controller/iam-policy.json par celle de la nouvelle version.
+name: aws-load-balancer-controller
+namespace: kube-system
+manifests: false
+chart:
+  repoURL: https://aws.github.io/eks-charts
+  name: aws-load-balancer-controller
+  version: 3.8.0

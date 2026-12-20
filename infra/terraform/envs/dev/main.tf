@@ -81,3 +81,13 @@ module "platform_dns" {
   force_destroy = true # dev : environnement jetable
   tags          = local.tags
 }
+
+# AWS Load Balancer Controller : crée le NLB public du Gateway Envoy (add-on aws-load-balancer-controller,
+# profil aws). La version de la politique IAM suit l'appVersion du chart épinglé.
+module "load_balancer_controller" {
+  source = "../../modules/load-balancer-controller"
+
+  cluster_name       = module.eks.cluster_name
+  controller_version = "v3.8.0"
+  tags               = local.tags
+}

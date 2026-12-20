@@ -30,6 +30,7 @@ variable "policy_statements" {
       values   = list(string)
     })), [])
   }))
+  default = []
 
   validation {
     condition = alltrue([
@@ -48,6 +49,26 @@ variable "policy_statements" {
       )
     ])
     error_message = "Moindre privilège : chaque statement doit cibler des ressources explicites (\"*\" réservé aux actions de liste Route53 non restreignables, seules dans leur statement)."
+  }
+}
+
+variable "managed_policy_arns" {
+  description = <<-EOT
+    Politiques IAM gérées à attacher au rôle, par nom stable (ex. { aws-load-balancer-controller = arn }).
+    Réservé aux add-ons dont l'éditeur maintient la politique de référence, versionnée avec le chart
+    (ex. AWS Load Balancer Controller) : elle est relue à chaque montée de version, pas réécrite ici.
+  EOT
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for arn in values(var.managed_policy_arns) : can(regex("^arn:aws[a-z-]*:iam::(aws|[0-9]{12}):policy/", arn))])
+    error_message = "managed_policy_arns n'accepte que des ARN de politiques IAM."
+  }
+
+  validation {
+    condition     = length(var.policy_statements) > 0 || length(var.managed_policy_arns) > 0
+    error_message = "Le rôle doit recevoir au moins une permission (policy_statements ou managed_policy_arns)."
   }
 }
 

@@ -42,3 +42,8 @@ output "cert_manager_role_arn" {
   description = "Rôle IAM du ServiceAccount cert-manager/cert-manager."
   value       = module.platform_dns.cert_manager_role_arn
 }
+
+output "load_balancer_controller_role_arn" {
+  description = "Rôle IAM du ServiceAccount kube-system/aws-load-balancer-controller."
+  value       = module.load_balancer_controller.role_arn
+}
