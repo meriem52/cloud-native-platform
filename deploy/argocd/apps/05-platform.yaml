@@ -57,9 +57,12 @@ spec:
 ---
 # Une Application par (cluster × add-on). Les add-ons sont découverts dans
 # deploy/platform/addons/*/addon.yaml (chart, version épinglée, namespace), ou addon.<profil>.yaml
-# pour un add-on propre à un profil (ex. aws-load-balancer-controller sur aws) ; chaque cluster
-# déclare un profil qui sélectionne values-<profil>.yaml et manifests/<profil>/ ; les valeurs propres
-# à un cluster (domaine, propriétaire DNS, région) vont dans deploy/platform/clusters/<cluster>/<add-on>.yaml.
+# pour un add-on propre à un profil (ex. aws-load-balancer-controller sur aws). Chaque cluster porte un
+# label shopflow.io/profile qui sélectionne values-<profil>.yaml et manifests/<profil>/ ; les valeurs
+# propres à un cluster (domaine, propriétaire DNS, région) vont dans
+# deploy/platform/clusters/<cluster>/<add-on>.yaml.
+# « name » désigne le cluster (le générateur clusters impose ce nom et masque celui de addon.yaml) ;
+# l'add-on est désigné par son dossier, path.basename, égal au champ name de addon.yaml (vérifié en CI).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -71,34 +74,47 @@ spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
+    # Cluster qui héberge Argo CD : déclaré en dur, sans Secret, avec les mêmes paramètres que le
+    # générateur clusters ci-dessous (name, server, metadata.labels).
     - matrix:
         generators:
-          # Registre des clusters : ajouter un cluster (argocd cluster add) = ajouter un élément.
           - list:
               elements:
-                - cluster: local
+                - name: local
                   server: https://kubernetes.default.svc
-                  profile: local
-                # Cluster EKS de dev (infra/terraform/envs/dev), à activer une fois enregistré :
-                #   argocd cluster add <contexte-eks> --name aws-dev
-                # - cluster: aws-dev
-                #   server: <endpoint de l'API EKS>
-                #   profile: aws
+                  metadata:
+                    labels:
+                      shopflow.io/profile: local
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git
               revision: HEAD
               files:
-                # Add-ons de tous les profils, puis ceux du seul profil du cluster : le chemin
-                # utilise le paramètre profile du générateur list ci-dessus.
+                # Add-ons de tous les profils, puis ceux du seul profil du cluster.
                 - path: deploy/platform/addons/*/addon.yaml
-                - path: "deploy/platform/addons/*/addon.{{ .profile }}.yaml"
+                - path: 'deploy/platform/addons/*/addon.{{ index .metadata.labels "shopflow.io/profile" }}.yaml'
+    # Clusters distants : tout Secret de cluster Argo CD portant un profil. Les labels sont versionnés
+    # dans deploy/argocd/clusters/<cluster>.yaml, l'endpoint vient de Terraform (scripts/argocd-cluster-add.sh).
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  argocd.argoproj.io/secret-type: cluster
+                matchExpressions:
+                  - {key: shopflow.io/profile, operator: Exists}
+          - git:
+              repoURL: https://github.com/meriem52/cloud-native-platform.git
+              revision: HEAD
+              files:
+                - path: deploy/platform/addons/*/addon.yaml
+                - path: 'deploy/platform/addons/*/addon.{{ index .metadata.labels "shopflow.io/profile" }}.yaml'
   template:
     metadata:
-      name: "{{ .name }}-{{ .cluster }}"
+      name: "{{ .path.basename }}-{{ .name }}"
       labels:
         app.kubernetes.io/part-of: shopflow-platform
-        shopflow.io/cluster: "{{ .cluster }}"
-        shopflow.io/addon: "{{ .name }}"
+        shopflow.io/cluster: "{{ .name }}"
+        shopflow.io/addon: "{{ .path.basename }}"
       finalizers:
         - resources-finalizer.argocd.argoproj.io
     spec:
@@ -130,17 +146,17 @@ spec:
           chart: {{ .chart.name | quote }}
           targetRevision: {{ .chart.version | quote }}
           helm:
-            releaseName: {{ .name | quote }}
+            releaseName: {{ .path.basename | quote }}
             ignoreMissingValueFiles: true
             valueFiles:
               - $values/{{ .path.path }}/values.yaml
-              - $values/{{ .path.path }}/values-{{ .profile }}.yaml
-              - $values/deploy/platform/clusters/{{ .cluster }}/{{ .name }}.yaml
+              - $values/{{ .path.path }}/values-{{ index .metadata.labels "shopflow.io/profile" }}.yaml
+              - $values/deploy/platform/clusters/{{ .name }}/{{ .path.basename }}.yaml
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD
           ref: values
       {{- if .manifests }}
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD
-          path: {{ .path.path }}/manifests/{{ .profile }}
+          path: {{ .path.path }}/manifests/{{ index .metadata.labels "shopflow.io/profile" }}
       {{- end }}

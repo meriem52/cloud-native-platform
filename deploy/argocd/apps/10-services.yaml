@@ -1,5 +1,6 @@
-# Une Application par (environnement × service). Les services sont découverts dans
-# deploy/helm/values/<service> : ajouter un dossier suffit à déployer un nouveau service.
+# Une Application par (environnement × service) sur le cluster d'Argo CD (<service>-<env>) et par
+# (cluster distant × service) ailleurs (<service>-<cluster>, ex. gateway-aws-dev).
+# Les services sont découverts dans deploy/helm/values/<service> : ajouter un dossier suffit à déployer un nouveau service.
 # - dev  : synchro automatique, prune et self-heal, hook PostSync de smoke test ;
 # - prod : synchro manuelle (promotion explicite), pas de prune automatique.
 # Les sync waves ordonnent le déploiement : services métier d'abord, gateway en dernier.
@@ -14,16 +15,36 @@ spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
+    # Cluster qui héberge Argo CD : dev et prod dans deux namespaces.
     - matrix:
         generators:
           - list:
               elements:
-                - env: dev
-                  autoSync: true
-                  smokeTest: true
-                - env: prod
-                  autoSync: false
-                  smokeTest: false
+                - name: local
+                  server: https://kubernetes.default.svc
+                  values: {env: dev, target: dev, autoSync: "true"}
+                - name: local
+                  server: https://kubernetes.default.svc
+                  values: {env: prod, target: prod, autoSync: "false"}
+          - git:
+              repoURL: https://github.com/meriem52/cloud-native-platform.git
+              revision: HEAD
+              directories:
+                - path: deploy/helm/values/*
+    # Clusters distants : ceux dont le Secret porte un label shopflow.io/env
+    # (deploy/argocd/clusters/<cluster>.yaml). La prod reste en synchro manuelle.
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  argocd.argoproj.io/secret-type: cluster
+                matchExpressions:
+                  - {key: shopflow.io/env, operator: In, values: [dev, prod]}
+              values:
+                env: '{{ index .metadata.labels "shopflow.io/env" }}'
+                target: "{{ .name }}"
+                autoSync: '{{ eq (index .metadata.labels "shopflow.io/env") "dev" }}'
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git
               revision: HEAD
@@ -31,10 +52,11 @@ spec:
                 - path: deploy/helm/values/*
   template:
     metadata:
-      name: "{{ .path.basename }}-{{ .env }}"
+      name: "{{ .path.basename }}-{{ .values.target }}"
       labels:
         app.kubernetes.io/part-of: shopflow
-        shopflow.io/env: "{{ .env }}"
+        shopflow.io/cluster: "{{ .name }}"
+        shopflow.io/env: "{{ .values.env }}"
         shopflow.io/service: "{{ .path.basename }}"
       annotations:
         argocd.argoproj.io/sync-wave: '{{ get (dict "gateway" "2" "orders" "1") .path.basename | default "0" }}'
@@ -48,12 +70,15 @@ spec:
         path: deploy/helm/microservice
         helm:
           releaseName: "{{ .path.basename }}"
+          # Communes, puis environnement, puis cluster distant (fichier optionnel, ex. values-aws-dev.yaml).
+          ignoreMissingValueFiles: true
           valueFiles:
             - "../values/{{ .path.basename }}/values.yaml"
-            - "../values/{{ .path.basename }}/values-{{ .env }}.yaml"
+            - "../values/{{ .path.basename }}/values-{{ .values.env }}.yaml"
+            - "../values/{{ .path.basename }}/values-{{ .name }}.yaml"
       destination:
-        server: https://kubernetes.default.svc
-        namespace: "shopflow-{{ .env }}"
+        server: "{{ .server }}"
+        namespace: "shopflow-{{ .values.env }}"
       syncPolicy:
         syncOptions:
           - CreateNamespace=true
@@ -73,8 +98,8 @@ spec:
         helm:
           valuesObject:
             smokeTest:
-              enabled: {{ .smokeTest }}
-      {{- if .autoSync }}
+              enabled: {{ .values.autoSync }}
+      {{- if eq .values.autoSync "true" }}
       syncPolicy:
         automated:
           prune: true

@@ -10,7 +10,8 @@ deploy/helm/
 └── values/<service>/
     ├── values.yaml          # image, variables, secrets, NetworkPolicy du service
     ├── values-dev.yaml      # 1 réplica, logs debug
-    └── values-prod.yaml     # 3 à 12 réplicas (HPA), PDB
+    ├── values-prod.yaml     # 3 à 12 réplicas (HPA), PDB
+    └── values-<cluster>.yaml # cluster distant (optionnel), ex. aws-dev : route HTTPS et nom public
 ```
 
 ## Choix par défaut (production-ready)
@@ -48,7 +49,7 @@ L'ancienne clé `ingress` est refusée par `values.schema.json`.
 ./scripts/helm-validate.sh
 ```
 
-`helm lint --strict`, `helm unittest`, rendu de chaque service en dev et prod, `kubeconform -strict`
+`helm lint --strict`, `helm unittest`, rendu de chaque service en dev, prod et par cluster distant (`deploy/argocd/clusters`), `kubeconform -strict`
 (schémas Kubernetes 1.33) et `kube-score`. Exécuté par le workflow `Helm` à chaque PR.
 
 ## Déploiement manuel

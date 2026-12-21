@@ -62,7 +62,9 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J30b — Contrôleur d'entrée en GitOps : migration d'ingress-nginx (retiré en mars 2026) vers Gateway API, kind et Tilt compris
 - [x] J30c — Profil `aws` des add-ons : rôles Pod Identity Terraform pour external-dns et cert-manager (DNS-01 Route53), émetteurs Let's Encrypt
 - [x] J30d — Exposition sur EKS : `Gateway` HTTPS (wildcard Let's Encrypt), AWS Load Balancer Controller (NLB en cibles IP), add-ons par profil
-- [ ] J30e — Cluster `aws-dev` dans Argo CD (Secret de cluster, rôle IAM, Access Entry EKS), routes en HTTPS et redirection HTTP
+- [x] J30e — Cluster `aws-dev` dans Argo CD (Secret de cluster, rôle IAM, Access Entry EKS), routes en HTTPS et redirection HTTP
+- [ ] J30f — Nœuds applicatifs sur EKS : contrôleur Karpenter en add-on du profil `aws` (rôle Pod Identity, `EC2NodeClass`, `NodePool`)
+- [ ] J30g — NATS JetStream en GitOps sur `aws-dev` (chart officiel, StatefulSet persistant, namespace `shopflow-data`)
 
 ## P6 — Observabilité
 

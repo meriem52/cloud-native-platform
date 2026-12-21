@@ -27,3 +27,20 @@ variable "domain_name" {
   type        = string
   default     = "dev.shopflow.example.com"
 }
+
+variable "argocd_hub_principal_arns" {
+  description = "Rôles IAM de l'Argo CD central autorisés à déployer sur ce cluster. Vide : aucun accès n'est créé."
+  type        = list(string)
+  default     = []
+}
+
+variable "api_public_access_cidrs" {
+  description = "CIDR autorisés sur l'endpoint public de l'API EKS. Vide : API privée uniquement."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = !contains(var.api_public_access_cidrs, "0.0.0.0/0")
+    error_message = "L'API du cluster ne doit pas être ouverte à tout Internet."
+  }
+}

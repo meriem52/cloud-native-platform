@@ -19,7 +19,7 @@ output "orders_db_endpoint" {
 }
 
 output "orders_role_arn" {
-  description = "Rôle IAM du ServiceAccount shopflow/orders."
+  description = "Rôle IAM du ServiceAccount shopflow-dev/orders."
   value       = module.orders_identity.role_arn
 }
 
@@ -46,4 +46,14 @@ output "cert_manager_role_arn" {
 output "load_balancer_controller_role_arn" {
   description = "Rôle IAM du ServiceAccount kube-system/aws-load-balancer-controller."
   value       = module.load_balancer_controller.role_arn
+}
+
+output "argocd_cluster" {
+  description = "Enregistrement du cluster dans Argo CD, lu par scripts/argocd-cluster-add.sh (null si argocd_hub_principal_arns est vide)."
+  value = one([for access in module.argocd_access : {
+    cluster_name = module.eks.cluster_name
+    server       = module.eks.cluster_endpoint
+    ca_data      = module.eks.cluster_certificate_authority
+    role_arn     = access.role_arn
+  }])
 }
