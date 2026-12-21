@@ -9,6 +9,7 @@ infra/terraform/
 │   ├── data/         # RDS PostgreSQL 17 : chiffré, Multi-AZ, TLS forcé, mot de passe géré dans Secrets Manager
 │   ├── workload-identity/  # EKS Pod Identity : un rôle IAM au moindre privilège par ServiceAccount
 │   ├── platform-dns/ # zone Route53 du cluster + rôles Pod Identity d'external-dns et de cert-manager (DNS-01)
+│   ├── argocd-access/ # rôle assumé par l'Argo CD central + Access Entry EKS
 │   └── load-balancer-controller/  # rôle Pod Identity de l'AWS Load Balancer Controller (politique amont)
 └── envs/
     └── dev/          # composition des modules pour l'environnement dev
@@ -47,6 +48,9 @@ infra/terraform/
   adaptée à la partition), attachée par `workload-identity` via `managed_policy_arns`. Un test vérifie
   que les créations et suppressions d'ELB et de groupes de sécurité restent conditionnées aux tags du
   contrôleur.
+- **Accès d'Argo CD** (`argocd-access`, [ADR 0010](../../docs/adr/0010-clusters-eks-dans-argocd.md)) :
+  rôle sans permission AWS, assumable par les seuls rôles listés dans `argocd_hub_principal_arns`, lié au
+  cluster par une Access Entry. L'output `argocd_cluster` alimente `scripts/argocd-cluster-add.sh`.
 
 ## Utilisation
 

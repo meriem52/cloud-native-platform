@@ -25,6 +25,8 @@ module "eks" {
   cluster_name         = var.cluster_name
   subnet_ids           = module.network.private_subnet_ids
   admin_principal_arns = var.admin_principal_arns
+  # API privée sauf pour ces CIDR (ex. sortie NAT de l'Argo CD central s'il est hors du VPC).
+  endpoint_public_access_cidrs = var.api_public_access_cidrs
   system_node_group = {
     instance_types = ["t4g.large"]
     min_size       = 2
@@ -36,6 +38,8 @@ module "eks" {
 }
 
 module "orders_db" {
+  #checkov:skip=CKV_AWS_157:Environnement de dev, une seule zone pour limiter les coûts (Multi-AZ par défaut dans le module)
+  #checkov:skip=CKV_AWS_293:Environnement de dev jetable (protection contre la suppression par défaut dans le module)
   source = "../../modules/data"
 
   name                       = "shopflow-${local.environment}-orders"
@@ -54,7 +58,7 @@ module "orders_identity" {
   source = "../../modules/workload-identity"
 
   cluster_name    = module.eks.cluster_name
-  namespace       = "shopflow"
+  namespace       = "shopflow-${local.environment}" # namespace des Applications Argo CD
   service_account = "orders"
   policy_statements = [
     {
@@ -89,5 +93,15 @@ module "load_balancer_controller" {
 
   cluster_name       = module.eks.cluster_name
   controller_version = "v3.8.0"
+  tags               = local.tags
+}
+
+# Accès de l'Argo CD central au cluster (Applications *-aws-dev). Créé quand son identité IAM est connue.
+module "argocd_access" {
+  source = "../../modules/argocd-access"
+  count  = length(var.argocd_hub_principal_arns) > 0 ? 1 : 0
+
+  cluster_name       = module.eks.cluster_name
+  hub_principal_arns = var.argocd_hub_principal_arns
   tags               = local.tags
 }

@@ -19,6 +19,34 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
       -f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml" \
       --set smokeTest.enabled=true > "${OUT}/${svc}-${env}.yaml"
   done
+  # Clusters distants : mêmes fichiers de valeurs que l'ApplicationSet shopflow-services
+  # (communes, environnement du cluster, puis values-<cluster>.yaml s'il existe).
+  for definition in "${ROOT}"/deploy/argocd/clusters/*.yaml; do
+    cluster="$(basename "$definition" .yaml)"
+    env="$(yq '.labels["shopflow.io/env"] // ""' "$definition")"
+    [[ -n "$env" ]] || continue
+    values=(-f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml")
+    [[ -f "${values_dir}values-${cluster}.yaml" ]] && values+=(-f "${values_dir}values-${cluster}.yaml")
+    helm template "$svc" "$CHART" --namespace "shopflow-${env}" --kube-version "$KUBE_VERSION" \
+      "${values[@]}" --set smokeTest.enabled=true > "${OUT}/${svc}-${cluster}.yaml"
+  done
+  # Argo CD ignore un fichier de valeurs absent : un nom mal orthographié passerait inaperçu.
+  for f in "${values_dir}"values-*.yaml; do
+    target="$(basename "$f" .yaml)"; target="${target#values-}"
+    [[ "$target" == dev || "$target" == prod || -f "${ROOT}/deploy/argocd/clusters/${target}.yaml" ]] \
+      || { echo "error: ${f}: '${target}' is neither an environment nor a cluster" >&2; exit 1; }
+  done
+done
+
+# Sur un cluster de profil aws, le listener http ne sert qu'à la redirection : toute route de service
+# doit viser le listener https, avec un nom explicite.
+for definition in "${ROOT}"/deploy/argocd/clusters/*.yaml; do
+  [[ "$(yq '.labels["shopflow.io/profile"]' "$definition")" == aws ]] || continue
+  for f in "${OUT}"/*-"$(basename "$definition")"; do
+    bad="$(yq 'select(.kind == "HTTPRoute") | select(((.spec.hostnames // []) | length) == 0 or
+      ([.spec.parentRefs[] | select(.sectionName != "https")] | length) > 0) | .metadata.name' "$f")"
+    [[ -z "$bad" ]] || { echo "error: $(basename "$f"): HTTPRoute ${bad} must use the https listener and set hostnames" >&2; exit 1; }
+  done
 done
 
 # Schémas des CRD (HTTPRoute de Gateway API) : catalogue communautaire datreeio/CRDs-catalog.

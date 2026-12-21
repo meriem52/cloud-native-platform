@@ -1,0 +1,11 @@
+# Cluster aws-dev (EKS) : appliqué après values-dev.yaml.
+# Route servie en HTTPS seulement ; le listener http du profil aws ne fait que rediriger
+# (deploy/platform/addons/envoy-gateway/manifests/aws).
+# Nom sous var.domain_name (infra/terraform/envs/dev), couvert par le certificat wildcard. Pas l'apex
+# de la zone : le TXT de propriété d'external-dns (préfixe _extdns.) tomberait hors de la zone.
+httpRoute:
+  hostnames: [api.dev.shopflow.example.com]
+  parentRefs:
+    - name: shopflow
+      namespace: envoy-gateway-system
+      sectionName: https

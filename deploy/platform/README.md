@@ -45,9 +45,9 @@ conservées si l'Application est supprimée.
   types de ressources cluster, les autoriser dans l'AppProject `platform`. Un chart OCI se déclare
   sans préfixe `oci://` et son registre s'ajoute dans `configs.repositories` des valeurs d'Argo CD
   (exemple : `docker.io/envoyproxy` pour envoy-gateway).
-- **Ajouter un cluster** : l'enregistrer dans Argo CD (`argocd cluster add`), créer si besoin
-  `clusters/<cluster>/`, puis ajouter un élément `{cluster, server, profile}` à la liste de
-  l'ApplicationSet.
+- **Ajouter un cluster** : créer si besoin `clusters/<cluster>/`, puis l'enregistrer dans Argo CD
+  ([procédure](../argocd/README.md#clusters-distants-eks)). Le label `shopflow.io/profile` de son Secret
+  suffit à lui donner ses add-ons.
 - **Relire le rendu d'un profil** sans cluster : `./scripts/platform-render.sh aws-dev aws /tmp/render`
   produit, par add-on, ce qu'Argo CD appliquerait (chart, trois niveaux de valeurs, manifestes).
 
@@ -94,8 +94,11 @@ client ──TLS──▶ NLB public (cibles IP) ──TCP──▶ pods Envoy (
   `*.dev.shopflow.example.com` ; il est déclaré dans
   [`clusters/aws-dev/cert-manager.yaml`](clusters/aws-dev/cert-manager.yaml) et renouvelé par
   cert-manager.
-- Une route s'attache au listener `https` avec `sectionName: https` (ou sans `sectionName` pour les
-  deux listeners) ; external-dns publie son nom vers le NLB.
+- Le listener `http` ne sert que la route `https-redirect` (301 vers HTTPS, tous noms et chemins) :
+  il n'accepte que les routes du namespace du `Gateway`, un service ne peut donc pas s'exposer en clair.
+- Une route de service s'attache au listener `https` avec `sectionName: https`, dans
+  `deploy/helm/values/<service>/values-<cluster>.yaml` ; external-dns publie son nom vers le NLB.
+  `scripts/helm-validate.sh` refuse une route sans nom ou sur un autre listener.
 
 Vérifier après synchro :
 
@@ -103,7 +106,8 @@ Vérifier après synchro :
 kubectl -n envoy-gateway-system get certificate shopflow-gateway      # READY=True
 kubectl -n envoy-gateway-system get gateway shopflow                   # PROGRAMMED=True, adresse du NLB
 kubectl -n kube-system logs deploy/aws-load-balancer-controller | grep -i 'successfully deployed model'
-curl -v https://catalog.dev.shopflow.example.com/healthz               # certificat Let's Encrypt
+curl -I http://api.dev.shopflow.example.com/api/catalog/v1/products     # 301 vers https
+curl -v https://api.dev.shopflow.example.com/api/catalog/v1/products    # certificat Let's Encrypt
 ```
 
 Monter de version le contrôleur : changer `chart.version` dans
@@ -171,13 +175,16 @@ certificat wildcard, AWS Load Balancer Controller sans webhook de mutation des S
 nom du cluster et version de la politique IAM concordants avec Terraform. Le rendu `local` ne contient
 pas l'add-on propre au profil `aws`.
 
-Le job `platform add-ons on kind` génère aussi, sans synchro, les Applications d'un cluster fictif de
-profil `aws` : il vérifie que `addon.aws.yaml` n'est pris que pour ce profil.
+Le job `platform add-ons on kind` applique aussi le `Gateway` et la redirection du profil `aws` (Service
+ClusterIP, certificat de l'AC locale) : requête HTTPS servie, HTTP redirigé en 301, route de service
+refusée sur le listener `http`. Il enregistre ensuite un cluster EKS fictif et vérifie que
+`addon.aws.yaml` n'est pris que pour le profil `aws`.
 
 ## Limites connues
 
-- Le cluster `aws-dev` est décrit mais pas encore déclaré dans l'ApplicationSet (élément commenté) :
-  il faut d'abord l'enregistrer dans Argo CD (J30e).
-- Les routes du chart `microservice` s'attachent au listener `http` ; leur passage sur `https` et la
-  redirection HTTP vers HTTPS arrivent avec le déploiement des services sur EKS (J30e). En local, le
-  `Gateway` reste en HTTP.
+- `aws-dev` n'a pas encore de nœuds pour les applications : les nœuds EKS système portent le taint
+  `CriticalAddonsOnly`, que seul l'aws-load-balancer-controller tolère parmi ces add-ons. Les autres
+  attendent les nœuds de Karpenter, dont le contrôleur arrive avec J30f.
+- `orders` et `inventory` attendent sur `aws-dev` un NATS (J30g), et `orders` le Secret
+  `orders-database` tiré de Secrets Manager (J43).
+- En local, le `Gateway` reste en HTTP.

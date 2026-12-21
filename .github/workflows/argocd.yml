@@ -4,8 +4,9 @@ name: Argo CD
 # génère bien une Application par (environnement × service), avec les bonnes politiques.
 # Les add-ons plateforme (cert-manager, external-dns, metrics-server, envoy-gateway) sont installés et testés
 # fonctionnellement dans un cluster dédié, à la révision de la PR. Le profil aws (EKS) est rendu et
-# validé hors cluster (job aws-profile) : aucun compte AWS n'est nécessaire. Les add-ons propres au
-# profil aws (addon.aws.yaml) sont seulement générés sur kind, sans synchro.
+# validé hors cluster (job aws-profile) : aucun compte AWS n'est nécessaire. Sur kind, un cluster EKS
+# fictif est enregistré dans Argo CD : ses Applications sont générées mais ne peuvent rien déployer,
+# et la redirection HTTP vers HTTPS du Gateway aws est testée avec un certificat de l'AC locale.
 
 on:
   pull_request:
@@ -14,6 +15,7 @@ on:
       - "deploy/helm/values/**"
       - "deploy/platform/**"
       - "scripts/argocd-up.sh"
+      - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
       - ".github/workflows/argocd.yml"
   push:
@@ -23,6 +25,7 @@ on:
       - "deploy/helm/values/**"
       - "deploy/platform/**"
       - "scripts/argocd-up.sh"
+      - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
       - ".github/workflows/argocd.yml"
 
@@ -156,6 +159,41 @@ jobs:
           test "$(yq '.spec.secretName' <<<"$cert")" = shopflow-gateway-tls
           test "$(yq '.spec.issuerRef.name' <<<"$cert")" = letsencrypt-prod
           yq -e '.spec.dnsNames[] | select(. == "*.dev.shopflow.example.com")' <<<"$cert" >/dev/null
+      - name: aws profile only serves HTTPS (HTTP is redirected)
+        # Le listener http n'accepte que la route de redirection du namespace du Gateway. Les routes des
+        # services (listener https, nom explicite) sont vérifiées par scripts/helm-validate.sh.
+        run: |
+          r="$RUNNER_TEMP/aws-dev"
+          sel() { yq "select(.kind == \"$2\" and .metadata.name == \"$3\")" "$r/$1.yaml"; }
+          test "$(sel envoy-gateway Gateway shopflow \
+            | yq '.spec.listeners[] | select(.name == "http") | .allowedRoutes.namespaces.from')" = Same
+          redirect=$(sel envoy-gateway HTTPRoute https-redirect)
+          test "$(yq '.spec.parentRefs[0].sectionName' <<<"$redirect")" = http
+          test "$(yq '.spec.rules[0].filters[0].requestRedirect.scheme' <<<"$redirect")" = https
+          # Le nom de la gateway est couvert par le certificat wildcard de la zone (un seul niveau).
+          host=$(yq '.httpRoute.hostnames[0]' deploy/helm/values/gateway/values-aws-dev.yaml)
+          [[ "$host" =~ ^[a-z0-9-]+\.dev\.shopflow\.example\.com$ ]]
+      - name: Cluster registration produces a credential-free Secret
+        run: |
+          jq -n '{cluster_name: "shopflow-dev", ca_data: "Y2E=",
+            server: "https://0123456789ABCDEF.gr7.eu-west-3.eks.amazonaws.com",
+            role_arn: "arn:aws:iam::123456789012:role/shopflow-dev-argocd-deployer"}' > "$RUNNER_TEMP/tf.json"
+          export DRY_RUN=true TF_OUTPUT_FILE="$RUNNER_TEMP/tf.json"
+          for f in deploy/argocd/clusters/*.yaml; do
+            cluster=$(basename "$f" .yaml)
+            ./scripts/argocd-cluster-add.sh "$cluster" > "$RUNNER_TEMP/secret.yaml"
+            kubeconform -strict -summary "$RUNNER_TEMP/secret.yaml"
+            test -f "$(yq '.terraformRoot' "$f")/outputs.tf"
+          done
+          config=$(yq '.stringData.config' "$RUNNER_TEMP/secret.yaml")
+          jq -e '.awsAuthConfig.roleARN and (.tlsClientConfig.insecure == false)
+            and (has("bearerToken") or has("password") | not)' <<<"$config" >/dev/null
+          # Refus : sortie Terraform vide, endpoint inattendu, cluster non déclaré.
+          echo null > "$RUNNER_TEMP/null.json"
+          jq '.server = "https://attacker.example.com"' "$RUNNER_TEMP/tf.json" > "$RUNNER_TEMP/bad.json"
+          if TF_OUTPUT_FILE="$RUNNER_TEMP/null.json" ./scripts/argocd-cluster-add.sh aws-dev; then exit 1; fi
+          if TF_OUTPUT_FILE="$RUNNER_TEMP/bad.json" ./scripts/argocd-cluster-add.sh aws-dev; then exit 1; fi
+          if ./scripts/argocd-cluster-add.sh unknown; then exit 1; fi
       - name: local profile is unchanged by the cluster layer
         run: |
           r="$RUNNER_TEMP/local"
@@ -367,34 +405,128 @@ jobs:
           done
           kubectl -n external-dns logs deploy/external-dns --tail=50
           exit 1
-      - name: Profile-scoped add-ons are generated for their profile only
-        # Copie de l'ApplicationSet pour un cluster fictif de profil aws, sans synchro automatique :
-        # vérifie que le chemin addon.{{ .profile }}.yaml est bien interpolé, sans rien déployer.
+      - name: aws Gateway redirects HTTP to HTTPS and terminates TLS
+        # Gateway et redirection du profil aws, tels quels hormis leur nom, une classe dédiée et un
+        # Service ClusterIP (pas de NLB sur kind) ; certificat émis par l'AC locale.
         run: |
-          sed -e "s|revision: HEAD|revision: ${REVISION}|" -e "s|targetRevision: HEAD|targetRevision: ${REVISION}|" \
-            deploy/argocd/apps/05-platform.yaml \
-            | yq 'select(.kind == "ApplicationSet")
-                | .metadata.name = "platform-addons-aws-preview"
-                | .spec.generators[0].matrix.generators[0].list.elements =
-                    [{"cluster": "aws-preview", "server": "https://kubernetes.default.svc", "profile": "aws"}]
-                | .spec.template.metadata.labels["app.kubernetes.io/part-of"] = "shopflow-platform-preview"
-                | del(.spec.template.spec.syncPolicy.automated)' \
-            | kubectl apply -f -
-          expected=$(find deploy/platform/addons -mindepth 2 -maxdepth 2 \( -name addon.yaml -o -name addon.aws.yaml \) | wc -l)
-          for _ in $(seq 1 30); do
-            count=$(kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-platform-preview \
-              --no-headers 2>/dev/null | wc -l)
-            [ "$count" -eq "$expected" ] && break
+          kubectl apply -f - <<'YAML'
+          apiVersion: cert-manager.io/v1
+          kind: Certificate
+          metadata:
+            name: shopflow-gateway
+            namespace: envoy-gateway-system
+          spec:
+            secretName: shopflow-gateway-tls
+            dnsNames: ["*.shopflow.local"]
+            issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: shopflow-local-ca}
+          YAML
+          kubectl -n envoy-gateway-system wait certificate/shopflow-gateway --for=condition=Ready --timeout=3m
+          yq '(select(.kind == "EnvoyProxy") | .spec.provider.kubernetes.envoyService) = {"type": "ClusterIP"}
+            | (select(.kind == "EnvoyProxy") | .spec.provider.kubernetes.envoyDeployment.replicas) = 1
+            | (select(.kind == "GatewayClass") | .metadata.name) = "envoy-gateway-aws"
+            | (select(.kind == "Gateway") | .metadata.name) = "shopflow-aws"
+            | (select(.kind == "Gateway") | .spec.gatewayClassName) = "envoy-gateway-aws"
+            | (select(.kind == "HTTPRoute") | .spec.parentRefs[0].name) = "shopflow-aws"' \
+            deploy/platform/addons/envoy-gateway/manifests/aws/gateway.yaml | kubectl apply -f -
+          kubectl apply -f - <<'YAML'
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            name: echo-https
+            namespace: shopflow-dev
+          spec:
+            parentRefs: [{name: shopflow-aws, namespace: envoy-gateway-system, sectionName: https}]
+            hostnames: [secure.shopflow.local]
+            rules:
+              - backendRefs: [{name: echo, port: 80}]
+          ---
+          # Un service qui tente de s'exposer en clair : le listener http doit refuser la route.
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            name: echo-plaintext
+            namespace: shopflow-dev
+          spec:
+            parentRefs: [{name: shopflow-aws, namespace: envoy-gateway-system, sectionName: http}]
+            hostnames: [plain.shopflow.local]
+            rules:
+              - backendRefs: [{name: echo, port: 80}]
+          YAML
+          for _ in $(seq 1 36); do
+            proxy=$(kubectl -n envoy-gateway-system get pods -o name \
+              -l gateway.envoyproxy.io/owning-gateway-name=shopflow-aws | head -1)
+            [ -n "$proxy" ] && break
             sleep 5
           done
-          kubectl -n argocd get applications -L shopflow.io/addon,shopflow.io/cluster
-          test "$count" -eq "$expected"
-          test "$(kubectl -n argocd get application aws-load-balancer-controller-aws-preview \
-            -o jsonpath='{.spec.sources[0].chart}')" = aws-load-balancer-controller
-          test -z "$(kubectl -n argocd get application aws-load-balancer-controller-aws-preview \
-            -o jsonpath='{.spec.syncPolicy.automated}')"
-          # Le cluster local (profil local) n'a pas reçu l'add-on.
+          kubectl -n envoy-gateway-system wait "$proxy" --for=condition=Ready --timeout=3m
+          svc=$(kubectl -n envoy-gateway-system get svc -o name \
+            -l gateway.envoyproxy.io/owning-gateway-name=shopflow-aws)
+          kubectl -n envoy-gateway-system port-forward "$svc" 18080:80 18443:443 >/dev/null &
+          trap 'kill %1' EXIT
+          kubectl -n envoy-gateway-system get secret shopflow-gateway-tls \
+            -o jsonpath='{.data.ca\.crt}' | base64 -d > "$RUNNER_TEMP/ca.crt"
+          https() {
+            curl -fsS --cacert "$RUNNER_TEMP/ca.crt" --connect-to secure.shopflow.local:443:127.0.0.1:18443 \
+              https://secure.shopflow.local/hostname
+          }
+          for _ in $(seq 1 30); do https && break; sleep 5; done
+          https | grep -q '^echo-'
+          for host in secure plain; do
+            curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -H "Host: ${host}.shopflow.local" \
+              "http://127.0.0.1:18080/hostname?a=1" | tee "$RUNNER_TEMP/redirect"
+            grep -qE "^301 https://${host}\.shopflow\.local(:443)?/hostname\?a=1$" "$RUNNER_TEMP/redirect"
+          done
+          test "$(kubectl -n shopflow-dev get httproute echo-plaintext \
+            -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].reason}')" = NotAllowedByListeners
+      - name: Registering an EKS cluster generates its add-ons and services
+        # Endpoint fictif : les Applications sont générées et autorisées par leur AppProject, mais ne
+        # peuvent rien déployer. L'ApplicationSet des services est réduit aux clusters distants.
+        run: |
+          jq -n --arg ca "$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')" \
+            '{cluster_name: "shopflow-dev", ca_data: $ca,
+              server: "https://0123456789ABCDEF.gr7.eu-west-3.eks.amazonaws.com",
+              role_arn: "arn:aws:iam::123456789012:role/shopflow-dev-argocd-deployer"}' > "$RUNNER_TEMP/tf.json"
+          sed -e "s|revision: HEAD|revision: ${REVISION}|" -e "s|targetRevision: HEAD|targetRevision: ${REVISION}|" \
+            deploy/argocd/apps/10-services.yaml | yq 'del(.spec.generators[0])' \
+            | kubectl apply -f deploy/argocd/apps/00-project.yaml -f -
+          TF_OUTPUT_FILE="$RUNNER_TEMP/tf.json" ./scripts/argocd-cluster-add.sh aws-dev
+          remote() { kubectl -n argocd get applications -l shopflow.io/cluster=aws-dev "$@"; }
+          addons=$(find deploy/platform/addons -mindepth 2 -maxdepth 2 \( -name addon.yaml -o -name addon.aws.yaml \) | wc -l)
+          services=$(find deploy/helm/values -mindepth 1 -maxdepth 1 -type d | wc -l)
+          for _ in $(seq 1 60); do
+            count=$(remote --no-headers 2>/dev/null | wc -l)
+            [ "$count" -eq $((addons + services)) ] && break
+            sleep 5
+          done
+          kubectl -n argocd get applications -L shopflow.io/addon,shopflow.io/service,shopflow.io/cluster
+          test "$count" -eq $((addons + services))
+          get() { kubectl -n argocd get application "$1" -o jsonpath="$2"; }
+          test "$(get aws-load-balancer-controller-aws-dev '{.spec.sources[0].chart}')" = aws-load-balancer-controller
+          get cert-manager-aws-dev '{.spec.sources[0].helm.valueFiles}' | grep -q 'clusters/aws-dev/cert-manager.yaml'
+          test "$(get envoy-gateway-aws-dev '{.spec.sources[2].path}')" = deploy/platform/addons/envoy-gateway/manifests/aws
+          test "$(get gateway-aws-dev '{.spec.destination.server}')" = "$(jq -r .server "$RUNNER_TEMP/tf.json")"
+          test "$(get gateway-aws-dev '{.spec.destination.namespace}')" = shopflow-dev
+          test "$(get gateway-aws-dev '{.spec.syncPolicy.automated.selfHeal}')" = true
+          get gateway-aws-dev '{.spec.source.helm.valueFiles}' | grep -q '"../values/gateway/values-aws-dev.yaml"'
+          # Destination autorisée par l'AppProject : le contrôleur a évalué l'Application sans la rejeter.
+          for app in gateway-aws-dev cert-manager-aws-dev; do
+            kubectl -n argocd wait "application/$app" --for=jsonpath='{.status.conditions[0].type}' --timeout=3m
+            get "$app" '{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' | tee "$RUNNER_TEMP/conditions"
+            if grep -q InvalidSpecError "$RUNNER_TEMP/conditions"; then exit 1; fi
+          done
+          # Le cluster local (profil local) n'a pas reçu l'add-on propre à aws.
           if kubectl -n argocd get application aws-load-balancer-controller-local 2>/dev/null; then exit 1; fi
+      - name: Unregistering the cluster removes its Applications only
+        run: |
+          local_apps=$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)
+          kubectl -n argocd delete secret cluster-aws-dev
+          for _ in $(seq 1 60); do
+            count=$(kubectl -n argocd get applications -l shopflow.io/cluster=aws-dev --no-headers 2>/dev/null | wc -l)
+            [ "$count" -eq 0 ] && break
+            sleep 5
+          done
+          test "$count" -eq 0
+          test "$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)" -eq "$local_apps"
       - name: Diagnostics on failure
         if: failure()
         run: |

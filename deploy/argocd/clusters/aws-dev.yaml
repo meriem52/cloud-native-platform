@@ -1,0 +1,10 @@
+# Cluster EKS de dev, déployé par l'Argo CD central (scripts/argocd-cluster-add.sh aws-dev).
+# Seuls le nom et les labels sont versionnés : l'endpoint, l'AC et le rôle IAM viennent de la sortie
+# Terraform argocd_cluster de la racine ci-dessous.
+name: aws-dev
+terraformRoot: infra/terraform/envs/dev
+labels:
+  # Add-ons plateforme : values-aws.yaml, manifests/aws et deploy/platform/clusters/aws-dev.
+  shopflow.io/profile: aws
+  # Services : values-dev.yaml puis values-aws-dev.yaml, namespace shopflow-dev.
+  shopflow.io/env: dev
