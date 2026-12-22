@@ -1,0 +1,15 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files). Add-on propre au profil aws.
+# Les politiques IAM du contrôleur suivent la version du chart : à chaque montée de version, remplacer
+# infra/terraform/modules/karpenter/policies/ par celles de la nouvelle version.
+# Chart OCI : repoURL sans préfixe oci://, déclaré comme dépôt Helm OCI dans Argo CD
+# (deploy/argocd/install/values.yaml, configs.repositories).
+name: karpenter
+namespace: kube-system
+manifests: true
+# EC2NodeClass propre au cluster (rôle des nœuds, tags de découverte) :
+# deploy/platform/clusters/<cluster>/manifests/karpenter/.
+clusterManifests: true
+chart:
+  repoURL: public.ecr.aws/karpenter
+  name: karpenter
+  version: 1.15.5

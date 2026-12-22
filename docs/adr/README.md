@@ -15,3 +15,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0008](0008-dns-et-certificats-sur-aws.md) | DNS public et certificats sur AWS : Route53, Pod Identity et Let's Encrypt DNS-01 | accepté |
 | [0009](0009-exposition-https-sur-eks.md) | Exposition HTTPS sur EKS : AWS Load Balancer Controller, NLB en cibles IP et TLS dans Envoy | accepté |
 | [0010](0010-clusters-eks-dans-argocd.md) | Clusters EKS dans Argo CD : rôle IAM, Access Entry et découverte par labels | accepté |
+| [0011](0011-noeuds-applicatifs-avec-karpenter.md) | Nœuds applicatifs sur EKS : Karpenter géré par Argo CD | accepté |

@@ -96,6 +96,18 @@ module "load_balancer_controller" {
   tags               = local.tags
 }
 
+# Contrôleur Karpenter (add-on karpenter, profil aws) : il crée les nœuds des applications. Les politiques
+# IAM suivent la version du chart épinglé.
+module "karpenter" {
+  source = "../../modules/karpenter"
+
+  cluster_name           = module.eks.cluster_name
+  controller_version     = "1.15.5"
+  node_role_arn          = module.eks.karpenter_node_role_arn
+  interruption_queue_arn = module.eks.karpenter_interruption_queue_arn
+  tags                   = local.tags
+}
+
 # Accès de l'Argo CD central au cluster (Applications *-aws-dev). Créé quand son identité IAM est connue.
 module "argocd_access" {
   source = "../../modules/argocd-access"

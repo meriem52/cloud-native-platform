@@ -1,0 +1,41 @@
+# Cluster aws-dev : modèle des instances EC2 créées par Karpenter, référencé par le NodePool « default »
+# du profil aws. Le rôle et les tags de découverte viennent de infra/terraform/envs/dev
+# (modules eks et network) et contiennent le nom du cluster : ce manifeste est donc propre au cluster.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  # AMI épinglée : une nouvelle version passe par une PR, puis Karpenter remplace les nœuds un par un.
+  # Versions : https://github.com/awslabs/amazon-eks-ami/releases
+  amiSelectorTerms:
+    - alias: al2023@v20261216
+  role: shopflow-dev-karpenter-node
+  # Sous-réseaux privés, un par zone.
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: shopflow-dev
+  # Groupe de sécurité du cluster, comme les nœuds système.
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: shopflow-dev
+  # IMDSv2 obligatoire et inaccessible depuis les pods : leur identité AWS vient de Pod Identity.
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeType: gp3
+        volumeSize: 30Gi
+        encrypted: true
+        deleteOnTermination: true
+  tags:
+    project: shopflow
+    environment: dev
+    managed-by: karpenter

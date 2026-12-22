@@ -2,7 +2,8 @@
 # Rend hors cluster ce qu'Argo CD appliquerait pour les add-ons plateforme d'un cluster :
 # chart épinglé (addon.yaml, ou addon.<profil>.yaml pour un add-on propre au profil) + values.yaml
 # + values-<profil>.yaml + clusters/<cluster>/<add-on>.yaml,
-# puis les manifestes manifests/<profil>/, dans le même ordre que l'ApplicationSet platform-addons.
+# puis les manifestes manifests/<profil>/ et clusters/<cluster>/manifests/<add-on>/, dans le même ordre
+# que l'ApplicationSet platform-addons.
 # Sert à valider en CI un profil sans cluster réel (ex. aws) et à relire un changement de valeurs.
 # Usage : ./scripts/platform-render.sh <cluster> <profil> <dossier de sortie>
 #   ex. ./scripts/platform-render.sh aws-dev aws /tmp/render  →  /tmp/render/<add-on>.yaml
@@ -26,6 +27,15 @@ if [[ -d "${PLATFORM}/clusters/${cluster}" ]]; then
       || { echo "error: ${f}: add-on '${addon}' is unknown or not enabled for profile '${profile}'" >&2; exit 1; }
   done
 fi
+
+append_manifests() { # <dossier> <fichier rendu>
+  # Argo CD échoue si le dossier manque : on le signale ici, avant le déploiement.
+  [[ -d "$1" ]] || { echo "error: $1 is missing" >&2; exit 1; }
+  for m in "$1"/*.yaml; do
+    printf -- '---\n' >>"$2"
+    cat "$m" >>"$2"
+  done
+}
 
 # Mêmes motifs que le générateur git files de l'ApplicationSet.
 shopt -s nullglob
@@ -52,11 +62,9 @@ for spec in "${PLATFORM}"/addons/*/addon.yaml "${PLATFORM}"/addons/*/addon."${pr
     --include-crds "${values[@]}" >"${out}/${name}.yaml"
 
   if [[ "$(yq '.manifests' "$spec")" == "true" ]]; then
-    # Argo CD échoue si le dossier du profil manque : on le signale ici, avant le déploiement.
-    [[ -d "${dir}/manifests/${profile}" ]] || { echo "error: ${dir}/manifests/${profile} is missing" >&2; exit 1; }
-    for m in "${dir}/manifests/${profile}"/*.yaml; do
-      printf -- '---\n' >>"${out}/${name}.yaml"
-      cat "$m" >>"${out}/${name}.yaml"
-    done
+    append_manifests "${dir}/manifests/${profile}" "${out}/${name}.yaml"
+  fi
+  if [[ "$(yq '.clusterManifests // false' "$spec")" == "true" ]]; then
+    append_manifests "${PLATFORM}/clusters/${cluster}/manifests/${name}" "${out}/${name}.yaml"
   fi
 done

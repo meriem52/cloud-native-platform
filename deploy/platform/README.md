@@ -2,8 +2,9 @@
 
 Briques de cluster partagées par les services, déployées par Argo CD depuis ce dépôt
 ([ADR 0006](../../docs/adr/0006-add-ons-plateforme-en-gitops.md),
-[ADR 0008](../../docs/adr/0008-dns-et-certificats-sur-aws.md) et
-[ADR 0009](../../docs/adr/0009-exposition-https-sur-eks.md) pour AWS).
+[ADR 0008](../../docs/adr/0008-dns-et-certificats-sur-aws.md),
+[ADR 0009](../../docs/adr/0009-exposition-https-sur-eks.md) et
+[ADR 0011](../../docs/adr/0011-noeuds-applicatifs-avec-karpenter.md) pour AWS).
 
 | Add-on | Rôle | Namespace | Profil `local` (kind) | Profil `aws` (EKS) |
 | --- | --- | --- | --- | --- |
@@ -12,29 +13,32 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [metrics-server](addons/metrics-server) | API `metrics.k8s.io` (HPA, `kubectl top`) | `kube-system` | `--kubelet-insecure-tls` | valeurs communes (2 réplicas, PDB) |
 | [envoy-gateway](addons/envoy-gateway) | Contrôleur Gateway API (CRD comprises) et `Gateway` partagé | `envoy-gateway-system` | `Gateway` `shopflow`, HTTP en NodePort 30080 | `Gateway` `shopflow`, HTTP et HTTPS (wildcard Let's Encrypt) derrière un NLB public |
 | [aws-load-balancer-controller](addons/aws-load-balancer-controller) | NLB des Services `loadBalancerClass: service.k8s.aws/nlb` | `kube-system` | non installé | NLB en cibles IP pour le `Gateway` |
+| [karpenter](addons/karpenter) | Nœuds EC2 des applications, créés et retirés à la demande | `kube-system` | non installé | `NodePool` `default` (Spot et à la demande, arm64 et amd64) |
 
 ## Organisation
 
 ```text
 deploy/platform/addons/<add-on>/
-├── addon.yaml            # nom, namespace, chart (dépôt, nom, version épinglée), manifests: true|false
+├── addon.yaml            # nom, namespace, chart (dépôt, nom, version épinglée), manifests: true|false,
+│                         # clusterManifests: true si l'add-on a des manifestes par cluster
 │                         # ou addon.<profil>.yaml : add-on installé sur ce seul profil
 ├── values.yaml           # valeurs communes à tous les clusters
 ├── values-<profil>.yaml  # surcharge propre au profil (optionnelle)
 └── manifests/<profil>/   # ressources complémentaires, ex. ClusterIssuer (une par profil si manifests: true)
 
 deploy/platform/clusters/<cluster>/
-└── <add-on>.yaml         # valeurs propres à un cluster (domaine, propriétaire DNS, région), optionnelles
+├── <add-on>.yaml         # valeurs propres à un cluster (domaine, propriétaire DNS, région), optionnelles
+└── manifests/<add-on>/   # ressources propres à un cluster, ex. EC2NodeClass (si clusterManifests: true)
 ```
 
-Les valeurs s'appliquent dans l'ordre : communes, profil, cluster. Les manifestes sont par profil et ne
-contiennent rien de propre à un cluster.
+Les valeurs s'appliquent dans l'ordre : communes, profil, cluster. Les manifestes d'un profil ne contiennent
+rien de propre à un cluster ; ce qui l'est va dans `clusters/<cluster>/manifests/<add-on>/`.
 
-L'ApplicationSet `platform-addons` ([`05-platform.yaml`](../argocd/apps/05-platform.yaml)) croise la
-liste des clusters avec les fichiers `addon.yaml` et `addon.<profil du cluster>.yaml`, et génère une Application `<add-on>-<cluster>` à
-trois sources : le chart upstream, les valeurs de ce dépôt et, si `manifests: true`, le dossier
-`manifests/<profil>`. Synchro automatique avec prune et self-heal ; les CRD de cert-manager sont
-conservées si l'Application est supprimée.
+L'ApplicationSet `platform-addons` ([`05-platform.yaml`](../argocd/apps/05-platform.yaml)) croise la liste
+des clusters avec les fichiers `addon.yaml` et `addon.<profil du cluster>.yaml`, et génère une Application
+`<add-on>-<cluster>` à plusieurs sources : le chart upstream, les valeurs de ce dépôt et, selon `manifests`
+et `clusterManifests`, les dossiers de manifestes du profil et du cluster. Synchro automatique avec prune et
+self-heal ; les CRD de cert-manager sont conservées si l'Application est supprimée.
 
 ## Opérations courantes
 
@@ -116,6 +120,41 @@ Monter de version le contrôleur : changer `chart.version` dans
 du projet amont) et `controller_version` dans `infra/terraform/envs/dev/main.tf`. La CI vérifie que la
 version Terraform suit l'image rendue.
 
+### Nœuds applicatifs (Karpenter)
+
+```text
+pod Pending ──▶ Karpenter (nœuds système) ──▶ EC2 Fleet ──▶ nœud node.shopflow.io/pool=apps
+EventBridge ──▶ SQS shopflow-dev-karpenter ──▶ drain avant une interruption Spot
+```
+
+- Les nœuds système portent le taint `CriticalAddonsOnly` : seuls CoreDNS, Karpenter et
+  l'aws-load-balancer-controller y tournent. Tout autre pod déclenche la création d'un nœud Karpenter.
+- [`NodePool` `default`](addons/karpenter/manifests/aws/nodepool.yaml) (profil) : types d'instances, limites
+  (32 vCPU, 128 Gio), consolidation après 5 minutes, un nœud perturbé à la fois.
+- [`EC2NodeClass` `default`](clusters/aws-dev/manifests/karpenter/ec2nodeclass.yaml) (cluster) : AMI AL2023
+  épinglée, rôle `shopflow-dev-karpenter-node`, sous-réseaux et groupe de sécurité trouvés par le tag
+  `karpenter.sh/discovery`, disque chiffré, IMDSv2 inaccessible aux pods.
+- Droits du contrôleur : module Terraform [`karpenter`](../../infra/terraform/modules/karpenter).
+
+Prérequis, une fois par compte n'ayant jamais utilisé Spot :
+`aws iam create-service-linked-role --aws-service-name spot.amazonaws.com`.
+
+```bash
+kubectl get ec2nodeclass,nodepool                 # READY=True
+kubectl get nodeclaims -o wide                    # type, zone et mode d'achat de chaque nœud
+kubectl -n kube-system logs deploy/karpenter | grep -E 'launched|disrupting'
+```
+
+- **Mettre à jour l'AMI** : changer `alias` dans l'`EC2NodeClass`
+  ([versions](https://github.com/awslabs/amazon-eks-ami/releases)) ; les nœuds sont remplacés un par un.
+- **Monter Karpenter de version** : lire le guide de mise à jour amont, changer `chart.version` dans
+  [`addon.aws.yaml`](addons/karpenter/addon.aws.yaml), remplacer les fichiers `policies/` du module Terraform
+  par ceux du `cloudformation.yaml` de la nouvelle version et `controller_version` dans
+  `infra/terraform/envs/dev/main.tf`. Appliquer Terraform avant la synchro.
+- **Détruire l'environnement** : suspendre la synchro de `karpenter-aws-dev`, puis
+  `kubectl delete nodepool --all` et attendre la fin des `NodeClaim` avant `terraform destroy`. Les instances
+  de Karpenter ne sont pas dans l'état Terraform et resteraient facturées.
+
 ## Utiliser les add-ons depuis un service
 
 ```yaml
@@ -172,19 +211,19 @@ résolveurs publics, région, émetteurs Let's Encrypt en Route53, `Gateway` der
 ServiceAccounts identiques à ceux liés aux rôles par Terraform, domaine identique à celui de la zone.
 Pour l'exposition : NLB de classe `service.k8s.aws/nlb` en cibles IP, listener `https` lié au Secret du
 certificat wildcard, AWS Load Balancer Controller sans webhook de mutation des Services ni IngressClass,
-nom du cluster et version de la politique IAM concordants avec Terraform. Le rendu `local` ne contient
-pas l'add-on propre au profil `aws`.
+nom du cluster et version de la politique IAM concordants avec Terraform. Pour Karpenter : contrôleur sur
+les nœuds système, noms du rôle, de la file SQS et des tags de découverte dérivés du nom du cluster, AMI
+épinglée, version des politiques IAM. Le rendu `local` ne contient pas les add-ons propres au profil `aws`.
 
 Le job `platform add-ons on kind` applique aussi le `Gateway` et la redirection du profil `aws` (Service
 ClusterIP, certificat de l'AC locale) : requête HTTPS servie, HTTP redirigé en 301, route de service
-refusée sur le listener `http`. Il enregistre ensuite un cluster EKS fictif et vérifie que
+refusée sur le listener `http`. Il fait valider le `NodePool` et l'`EC2NodeClass` par les CRD de Karpenter
+(règles CEL, valeurs par défaut), sans contrôleur ni nœud. Il enregistre ensuite un cluster EKS fictif et vérifie que
 `addon.aws.yaml` n'est pris que pour le profil `aws`.
 
 ## Limites connues
 
-- `aws-dev` n'a pas encore de nœuds pour les applications : les nœuds EKS système portent le taint
-  `CriticalAddonsOnly`, que seul l'aws-load-balancer-controller tolère parmi ces add-ons. Les autres
-  attendent les nœuds de Karpenter, dont le contrôleur arrive avec J30f.
+- Le lancement réel d'un nœud par Karpenter n'est pas testé en CI (aucun compte AWS).
 - `orders` et `inventory` attendent sur `aws-dev` un NATS (J30g), et `orders` le Secret
   `orders-database` tiré de Secrets Manager (J43).
 - En local, le `Gateway` reste en HTTP.

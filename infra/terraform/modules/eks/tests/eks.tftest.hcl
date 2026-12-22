@@ -90,6 +90,42 @@ run "system_nodes_are_tainted_graviton" {
   }
 }
 
+run "network_addons_come_with_their_own_identity" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(aws_eks_addon.this), "vpc-cni") && !contains(keys(aws_eks_addon.this), "coredns")
+    error_message = "Le CNI s'installe avant les nœuds ; CoreDNS, qui a besoin de nœuds, après."
+  }
+
+  assert {
+    condition     = module.vpc_cni_identity.association.namespace == "kube-system" && module.vpc_cni_identity.association.service_account == "aws-node"
+    error_message = "Le VPC CNI doit recevoir ses droits ENI par Pod Identity."
+  }
+
+  assert {
+    condition = alltrue([
+      for a in concat(values(aws_iam_role_policy_attachment.node), values(aws_iam_role_policy_attachment.karpenter_node)) :
+      !endswith(a.policy_arn, "AmazonEKS_CNI_Policy")
+    ])
+    error_message = "Les rôles des nœuds ne doivent pas porter les droits ENI."
+  }
+}
+
+run "karpenter_nodes_are_discoverable_from_git" {
+  command = plan
+
+  assert {
+    condition     = aws_iam_role.karpenter_node.name == "shopflow-test-karpenter-node"
+    error_message = "Le rôle des nœuds Karpenter doit avoir un nom fixe, référencé par l'EC2NodeClass."
+  }
+
+  assert {
+    condition     = aws_ec2_tag.karpenter_discovery.key == "karpenter.sh/discovery" && aws_ec2_tag.karpenter_discovery.value == "shopflow-test"
+    error_message = "Le groupe de sécurité du cluster doit porter le tag de découverte de Karpenter."
+  }
+}
+
 run "karpenter_interruption_handling" {
   command = plan
 
