@@ -1,5 +1,5 @@
 # Add-ons plateforme (cert-manager, external-dns, metrics-server, envoy-gateway et, sur EKS,
-# aws-load-balancer-controller) gérés en GitOps.
+# aws-load-balancer-controller et karpenter) gérés en GitOps.
 # Projet dédié : contrairement à « shopflow », il peut créer des ressources cluster (CRD, webhooks,
 # APIService…), mais uniquement depuis les dépôts de charts déclarés et dans ses namespaces.
 apiVersion: argoproj.io/v1alpha1
@@ -17,8 +17,9 @@ spec:
     - https://kubernetes-sigs.github.io/external-dns
     - https://kubernetes-sigs.github.io/metrics-server
     - https://aws.github.io/eks-charts
-    # Chart OCI (dépôt Helm OCI déclaré dans deploy/argocd/install/values.yaml)
+    # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
+    - public.ecr.aws/karpenter
   destinations:
     - server: "*"
       namespace: cert-manager
@@ -52,6 +53,10 @@ spec:
       kind: ClusterIssuer
     - group: gateway.networking.k8s.io
       kind: GatewayClass
+    - group: karpenter.sh
+      kind: NodePool
+    - group: karpenter.k8s.aws
+      kind: EC2NodeClass
   orphanedResources:
     warn: true
 ---
@@ -60,7 +65,8 @@ spec:
 # pour un add-on propre à un profil (ex. aws-load-balancer-controller sur aws). Chaque cluster porte un
 # label shopflow.io/profile qui sélectionne values-<profil>.yaml et manifests/<profil>/ ; les valeurs
 # propres à un cluster (domaine, propriétaire DNS, région) vont dans
-# deploy/platform/clusters/<cluster>/<add-on>.yaml.
+# deploy/platform/clusters/<cluster>/<add-on>.yaml, et ses manifestes propres (clusterManifests: true)
+# dans deploy/platform/clusters/<cluster>/manifests/<add-on>/.
 # « name » désigne le cluster (le générateur clusters impose ce nom et masque celui de addon.yaml) ;
 # l'add-on est désigné par son dossier, path.basename, égal au champ name de addon.yaml (vérifié en CI).
 apiVersion: argoproj.io/v1alpha1
@@ -138,7 +144,8 @@ spec:
       revisionHistoryLimit: 10
   # Sources multiples : le chart upstream, les valeurs versionnées dans ce dépôt ($values :
   # communes, puis profil, puis cluster ; un fichier absent est ignoré)
-  # et, si l'add-on en a, des manifestes complémentaires propres au profil (ex. ClusterIssuer).
+  # et, si l'add-on en a, des manifestes complémentaires propres au profil (ex. ClusterIssuer) ou au
+  # cluster (ex. EC2NodeClass). Les sync waves ordonnent l'ensemble des sources.
   templatePatch: |
     spec:
       sources:
@@ -159,4 +166,9 @@ spec:
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD
           path: {{ .path.path }}/manifests/{{ index .metadata.labels "shopflow.io/profile" }}
+      {{- end }}
+      {{- if eq (get . "clusterManifests" | toString) "true" }}
+        - repoURL: https://github.com/meriem52/cloud-native-platform.git
+          targetRevision: HEAD
+          path: deploy/platform/clusters/{{ .name }}/manifests/{{ .path.basename }}
       {{- end }}

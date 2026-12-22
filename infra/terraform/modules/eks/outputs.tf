@@ -23,6 +23,16 @@ output "karpenter_node_role_name" {
   value       = aws_iam_role.karpenter_node.name
 }
 
+output "karpenter_node_role_arn" {
+  description = "ARN du rôle IAM des nœuds Karpenter (iam:PassRole du contrôleur)."
+  value       = aws_iam_role.karpenter_node.arn
+}
+
+output "karpenter_interruption_queue_arn" {
+  description = "ARN de la file SQS des interruptions Spot."
+  value       = aws_sqs_queue.karpenter_interruption.arn
+}
+
 output "karpenter_interruption_queue" {
   description = "File SQS des interruptions Spot pour Karpenter."
   value       = aws_sqs_queue.karpenter_interruption.name

@@ -12,6 +12,11 @@ configs:
       type: helm
       url: docker.io/envoyproxy
       enableOCI: "true"
+    karpenter:
+      name: karpenter
+      type: helm
+      url: public.ecr.aws/karpenter
+      enableOCI: "true"
   params:
     server.insecure: true
   cm:

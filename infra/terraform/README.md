@@ -10,6 +10,7 @@ infra/terraform/
 │   ├── workload-identity/  # EKS Pod Identity : un rôle IAM au moindre privilège par ServiceAccount
 │   ├── platform-dns/ # zone Route53 du cluster + rôles Pod Identity d'external-dns et de cert-manager (DNS-01)
 │   ├── argocd-access/ # rôle assumé par l'Argo CD central + Access Entry EKS
+│   ├── karpenter/    # rôle Pod Identity du contrôleur Karpenter (politiques amont)
 │   └── load-balancer-controller/  # rôle Pod Identity de l'AWS Load Balancer Controller (politique amont)
 └── envs/
     └── dev/          # composition des modules pour l'environnement dev
@@ -30,6 +31,8 @@ infra/terraform/
   implicite du créateur ; API privée par défaut ; tous les logs du plan de contrôle ; Secrets chiffrés
   par KMS ; nœuds système Graviton AL2023 avec taint `CriticalAddonsOnly` ; les applications tournent sur
   des nœuds **Karpenter** (rôle de nœud, file SQS et règles EventBridge d'interruption Spot fournis).
+  Le VPC CNI reçoit ses droits ENI par Pod Identity et s'installe avant les nœuds, qui sans lui
+  resteraient `NotReady` ; les rôles des nœuds n'ont pas ces droits.
 - **RDS** : mot de passe administrateur généré par RDS dans Secrets Manager (jamais dans l'état),
   `rds.force_ssl`, authentification IAM, Performance Insights, Enhanced Monitoring, stockage gp3
   auto-extensible, sauvegardes 7 jours minimum (validé par le module).
@@ -48,6 +51,11 @@ infra/terraform/
   adaptée à la partition), attachée par `workload-identity` via `managed_policy_arns`. Un test vérifie
   que les créations et suppressions d'ELB et de groupes de sécurité restent conditionnées aux tags du
   contrôleur.
+- **Karpenter** (`karpenter`, [ADR 0011](../../docs/adr/0011-noeuds-applicatifs-avec-karpenter.md)) :
+  politiques IAM amont de la version déployée (`policies/`), variables CloudFormation remplacées par
+  Terraform. Les tests vérifient qu'aucune variable ne reste, que `iam:PassRole` vise le seul rôle des
+  nœuds et que seules les instances taguées pour le cluster peuvent être supprimées. Le contrôleur et ses
+  `NodePool` sont déployés par Argo CD ([`deploy/platform`](../../deploy/platform/README.md)).
 - **Accès d'Argo CD** (`argocd-access`, [ADR 0010](../../docs/adr/0010-clusters-eks-dans-argocd.md)) :
   rôle sans permission AWS, assumable par les seuls rôles listés dans `argocd_hub_principal_arns`, lié au
   cluster par une Access Entry. L'output `argocd_cluster` alimente `scripts/argocd-cluster-add.sh`.

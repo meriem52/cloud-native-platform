@@ -48,6 +48,21 @@ output "load_balancer_controller_role_arn" {
   value       = module.load_balancer_controller.role_arn
 }
 
+output "karpenter_controller_role_arn" {
+  description = "Rôle IAM du ServiceAccount kube-system/karpenter."
+  value       = module.karpenter.role_arn
+}
+
+output "karpenter_node_role_name" {
+  description = "Rôle IAM des nœuds Karpenter (spec.role de l'EC2NodeClass du cluster)."
+  value       = module.eks.karpenter_node_role_name
+}
+
+output "karpenter_interruption_queue" {
+  description = "File SQS des interruptions (settings.interruptionQueue de l'add-on karpenter)."
+  value       = module.eks.karpenter_interruption_queue
+}
+
 output "argocd_cluster" {
   description = "Enregistrement du cluster dans Argo CD, lu par scripts/argocd-cluster-add.sh (null si argocd_hub_principal_arns est vide)."
   value = one([for access in module.argocd_access : {

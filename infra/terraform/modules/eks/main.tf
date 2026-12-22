@@ -169,30 +169,63 @@ resource "aws_eks_node_group" "system" {
     ignore_changes = [scaling_config[0].desired_size]
   }
 
-  depends_on = [aws_iam_role_policy_attachment.node]
+  # Sans CNI, un nœud reste NotReady et la création du node group échoue : les add-ons réseau d'abord.
+  depends_on = [aws_iam_role_policy_attachment.node, aws_eks_addon.this]
 }
 
 # ---- Add-ons managés ----
 
+# Droits ENI du VPC CNI portés par son ServiceAccount, et non par les rôles des nœuds
+# (AmazonEKSWorkerNodeMinimalPolicy ne les contient pas) : les autres pods n'en héritent pas.
+module "vpc_cni_identity" {
+  source = "../workload-identity"
+
+  cluster_name        = aws_eks_cluster.this.name
+  namespace           = "kube-system"
+  service_account     = "aws-node"
+  managed_policy_arns = { vpc-cni = "arn:${local.partition}:iam::aws:policy/AmazonEKS_CNI_Policy" }
+  tags                = var.tags
+}
+
+# DaemonSets installés avant tout nœud (système ou Karpenter).
 resource "aws_eks_addon" "this" {
-  for_each = toset(["vpc-cni", "kube-proxy", "coredns", "eks-pod-identity-agent"])
+  for_each = toset(["vpc-cni", "kube-proxy", "eks-pod-identity-agent"])
 
   cluster_name                = aws_eks_cluster.this.name
   addon_name                  = each.value
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
-  configuration_values = each.value == "coredns" ? jsonencode({
+  tags                        = var.tags
+
+  depends_on = [module.vpc_cni_identity]
+}
+
+# Deployment : il lui faut des nœuds pour devenir actif.
+resource "aws_eks_addon" "coredns" {
+  cluster_name                = aws_eks_cluster.this.name
+  addon_name                  = "coredns"
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "PRESERVE"
+  configuration_values = jsonencode({
     tolerations = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
-  }) : null
+  })
   tags = var.tags
 
   depends_on = [aws_eks_node_group.system]
 }
 
-# ---- Karpenter : rôle des nœuds et file d'interruptions Spot ----
+moved {
+  from = aws_eks_addon.this["coredns"]
+  to   = aws_eks_addon.coredns
+}
 
+# ---- Karpenter : rôle des nœuds, découverte et file d'interruptions Spot ----
+# Le contrôleur, l'EC2NodeClass et le NodePool sont déployés par Argo CD (deploy/platform/addons/karpenter) ;
+# son identité AWS vient du module karpenter.
+
+# Nom fixe, sans suffixe aléatoire : l'EC2NodeClass versionné dans Git le référence (spec.role).
 resource "aws_iam_role" "karpenter_node" {
-  name_prefix        = "${var.cluster_name}-karpenter-node-"
+  name               = "${var.cluster_name}-karpenter-node"
   assume_role_policy = data.aws_iam_policy_document.node_assume.json
   tags               = var.tags
 }
@@ -211,6 +244,14 @@ resource "aws_eks_access_entry" "karpenter_node" {
   cluster_name  = aws_eks_cluster.this.name
   principal_arn = aws_iam_role.karpenter_node.arn
   type          = "EC2_LINUX"
+}
+
+# Les nœuds Karpenter reçoivent le groupe de sécurité du cluster (même accès à l'API et à RDS que les
+# nœuds système), trouvé par ce tag dans securityGroupSelectorTerms de l'EC2NodeClass.
+resource "aws_ec2_tag" "karpenter_discovery" {
+  resource_id = aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+  key         = "karpenter.sh/discovery"
+  value       = var.cluster_name
 }
 
 resource "aws_sqs_queue" "karpenter_interruption" {

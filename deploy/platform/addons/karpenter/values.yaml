@@ -1,0 +1,22 @@
+# Valeurs communes du chart karpenter (https://karpenter.sh/docs/).
+# Rôle : créer les nœuds EC2 des applications à la demande et les retirer quand ils ne servent plus.
+# Identité AWS : rôle Pod Identity lié au ServiceAccount kube-system/karpenter
+# (infra/terraform/modules/karpenter), sans annotation IRSA.
+# Argo CD applique aussi les CRD du chart à chaque montée de version (helm template --include-crds) :
+# le chart séparé karpenter-crd est inutile ici.
+serviceAccount:
+  create: true
+  name: karpenter
+replicas: 2
+# Nœuds système EKS (taint CriticalAddonsOnly, toléré par défaut par le chart) : Karpenter ne doit
+# jamais tourner sur un nœud qu'il gère. Le chart impose aussi un pod par nœud et par zone.
+nodeSelector:
+  kubernetes.io/os: linux
+  node.shopflow.io/pool: system
+controller:
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 1Gi}
+settings:
+  # Version et endpoint de l'API lus par eks:DescribeCluster.
+  eksControlPlane: true

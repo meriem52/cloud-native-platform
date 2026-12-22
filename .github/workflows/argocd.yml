@@ -57,7 +57,8 @@ jobs:
         run: |
           kubeconform -strict -summary -schema-location default \
             -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            deploy/argocd/root.yaml deploy/argocd/apps/ deploy/platform/addons/*/manifests/
+            deploy/argocd/root.yaml deploy/argocd/apps/ deploy/platform/addons/*/manifests/ \
+            deploy/platform/clusters/*/manifests/
       - name: Every add-on declares a pinned chart
         # addon.yaml (tous les profils) ou addon.<profil>.yaml (un seul profil), jamais les deux.
         run: |
@@ -70,6 +71,7 @@ jobs:
             [[ "$(basename "$f")" =~ ^addon(\.(local|aws))?\.yaml$ ]] || { echo "::error file=$f::unknown profile"; exit 1; }
             test "$(yq '.name' "$f")" = "$dir"
             yq -e '.namespace and .chart.repoURL and .chart.name and (.manifests | type == "!!bool")' "$f" >/dev/null
+            yq -e '(.clusterManifests // false) | type == "!!bool"' "$f" >/dev/null
             version=$(yq '.chart.version' "$f")
             [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error file=$f::unpinned chart version '$version'"; exit 1; }
           done
@@ -173,6 +175,37 @@ jobs:
           # Le nom de la gateway est couvert par le certificat wildcard de la zone (un seul niveau).
           host=$(yq '.httpRoute.hostnames[0]' deploy/helm/values/gateway/values-aws-dev.yaml)
           [[ "$host" =~ ^[a-z0-9-]+\.dev\.shopflow\.example\.com$ ]]
+      - name: aws profile provisions application nodes with Karpenter
+        # Noms écrits dans Git et créés par Terraform : rôle des nœuds et file SQS (modules/eks), tags de
+        # découverte des sous-réseaux et du groupe de sécurité (modules/network et modules/eks).
+        run: |
+          r="$RUNNER_TEMP/aws-dev"
+          sel() { yq "select(.kind == \"$1\" and .metadata.name == \"$2\")" "$r/karpenter.yaml"; }
+          test "$(sel ServiceAccount karpenter | yq '.metadata.namespace')" = kube-system
+          deploy=$(sel Deployment karpenter)
+          env() { yq ".spec.template.spec.containers[0].env[] | select(.name == \"$1\") | .value" <<<"$deploy"; }
+          cluster=$(env CLUSTER_NAME)
+          test "$cluster" = shopflow-dev
+          grep -q "\"${cluster}\"" infra/terraform/envs/dev/variables.tf
+          test "$(env INTERRUPTION_QUEUE)" = "${cluster}-karpenter"
+          test "$(env AWS_REGION)" = eu-west-3
+          # Le contrôleur reste sur les nœuds système, jamais sur un nœud qu'il gère.
+          test "$(yq '.spec.template.spec.nodeSelector["node.shopflow.io/pool"]' <<<"$deploy")" = system
+          yq -e '.spec.template.spec.tolerations[] | select(.key == "CriticalAddonsOnly")' <<<"$deploy" >/dev/null
+          # Les politiques IAM vendorisées correspondent à la version du contrôleur déployé.
+          image=$(yq '.spec.template.spec.containers[0].image' <<<"$deploy")
+          tag=${image%@*}; tag=${tag##*:}
+          grep -q "controller_version *= \"${tag}\"" infra/terraform/envs/dev/main.tf
+          class=$(sel EC2NodeClass default)
+          test "$(yq '.spec.role' <<<"$class")" = "${cluster}-karpenter-node"
+          for selector in subnetSelectorTerms securityGroupSelectorTerms; do
+            test "$(yq ".spec.${selector}[0].tags[\"karpenter.sh/discovery\"]" <<<"$class")" = "$cluster"
+          done
+          yq '.spec.amiSelectorTerms[0].alias' <<<"$class" | grep -qE '^al2023@v[0-9]{8}$'
+          test "$(yq '.spec.metadataOptions.httpTokens' <<<"$class")" = required
+          pool=$(sel NodePool default)
+          test "$(yq '.spec.template.spec.nodeClassRef.name' <<<"$pool")" = "$(yq '.metadata.name' <<<"$class")"
+          yq -e '.spec.limits.cpu and .spec.limits.memory' <<<"$pool" >/dev/null
       - name: Cluster registration produces a credential-free Secret
         run: |
           jq -n '{cluster_name: "shopflow-dev", ca_data: "Y2E=",
@@ -202,6 +235,7 @@ jobs:
           test -z "$(yq 'select(.kind == "ClusterIssuer" and .spec.acme)' "$r/cert-manager.yaml")"
           # Add-ons propres au profil aws : absents du rendu local.
           test ! -e "$r/aws-load-balancer-controller.yaml"
+          test ! -e "$r/karpenter.yaml"
 
   kind:
     name: app-of-apps on kind
@@ -478,6 +512,24 @@ jobs:
           done
           test "$(kubectl -n shopflow-dev get httproute echo-plaintext \
             -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].reason}')" = NotAllowedByListeners
+      - name: Karpenter CRDs accept the NodePool and the EC2NodeClass
+        # Règles CEL et valeurs par défaut évaluées par l'API server : kubeconform ne les voit pas.
+        # Les objets sont créés sans contrôleur, aucun nœud n'est lancé.
+        run: |
+          ./scripts/platform-render.sh aws-dev aws "$RUNNER_TEMP/aws-dev"
+          yq 'select(.kind == "CustomResourceDefinition")' "$RUNNER_TEMP/aws-dev/karpenter.yaml" \
+            | kubectl apply --server-side -f -
+          kubectl wait crd/nodepools.karpenter.sh crd/ec2nodeclasses.karpenter.k8s.aws \
+            --for=condition=Established --timeout=2m
+          yq 'select(.kind == "NodePool" or .kind == "EC2NodeClass")' "$RUNNER_TEMP/aws-dev/karpenter.yaml" \
+            > "$RUNNER_TEMP/nodes.yaml"
+          kubectl apply --server-side -f "$RUNNER_TEMP/nodes.yaml"
+          # Pas d'écart permanent dans Argo CD une fois les valeurs par défaut posées.
+          kubectl diff --server-side -f "$RUNNER_TEMP/nodes.yaml"
+          # Témoin : une règle CEL enfreinte (rôle vide) est bien refusée.
+          if yq 'select(.kind == "EC2NodeClass") | .metadata.name = "invalid" | .spec.role = ""' \
+            "$RUNNER_TEMP/nodes.yaml" | kubectl apply --server-side --dry-run=server -f -; then exit 1; fi
+          kubectl delete -f "$RUNNER_TEMP/nodes.yaml"
       - name: Registering an EKS cluster generates its add-ons and services
         # Endpoint fictif : les Applications sont générées et autorisées par leur AppProject, mais ne
         # peuvent rien déployer. L'ApplicationSet des services est réduit aux clusters distants.
@@ -504,18 +556,23 @@ jobs:
           test "$(get aws-load-balancer-controller-aws-dev '{.spec.sources[0].chart}')" = aws-load-balancer-controller
           get cert-manager-aws-dev '{.spec.sources[0].helm.valueFiles}' | grep -q 'clusters/aws-dev/cert-manager.yaml'
           test "$(get envoy-gateway-aws-dev '{.spec.sources[2].path}')" = deploy/platform/addons/envoy-gateway/manifests/aws
+          test "$(get karpenter-aws-dev '{.spec.sources[0].repoURL}')" = public.ecr.aws/karpenter
+          test "$(get karpenter-aws-dev '{.spec.sources[2].path}')" = deploy/platform/addons/karpenter/manifests/aws
+          test "$(get karpenter-aws-dev '{.spec.sources[3].path}')" = deploy/platform/clusters/aws-dev/manifests/karpenter
+          test -z "$(get envoy-gateway-aws-dev '{.spec.sources[3].path}')"
           test "$(get gateway-aws-dev '{.spec.destination.server}')" = "$(jq -r .server "$RUNNER_TEMP/tf.json")"
           test "$(get gateway-aws-dev '{.spec.destination.namespace}')" = shopflow-dev
           test "$(get gateway-aws-dev '{.spec.syncPolicy.automated.selfHeal}')" = true
           get gateway-aws-dev '{.spec.source.helm.valueFiles}' | grep -q '"../values/gateway/values-aws-dev.yaml"'
           # Destination autorisée par l'AppProject : le contrôleur a évalué l'Application sans la rejeter.
-          for app in gateway-aws-dev cert-manager-aws-dev; do
+          for app in gateway-aws-dev cert-manager-aws-dev karpenter-aws-dev; do
             kubectl -n argocd wait "application/$app" --for=jsonpath='{.status.conditions[0].type}' --timeout=3m
             get "$app" '{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' | tee "$RUNNER_TEMP/conditions"
             if grep -q InvalidSpecError "$RUNNER_TEMP/conditions"; then exit 1; fi
           done
           # Le cluster local (profil local) n'a pas reçu l'add-on propre à aws.
           if kubectl -n argocd get application aws-load-balancer-controller-local 2>/dev/null; then exit 1; fi
+          if kubectl -n argocd get application karpenter-local 2>/dev/null; then exit 1; fi
       - name: Unregistering the cluster removes its Applications only
         run: |
           local_apps=$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)
