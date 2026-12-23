@@ -1,5 +1,5 @@
 # Add-ons plateforme (cert-manager, external-dns, metrics-server, envoy-gateway et, sur EKS,
-# aws-load-balancer-controller et karpenter) gérés en GitOps.
+# aws-load-balancer-controller, karpenter et nats) gérés en GitOps.
 # Projet dédié : contrairement à « shopflow », il peut créer des ressources cluster (CRD, webhooks,
 # APIService…), mais uniquement depuis les dépôts de charts déclarés et dans ses namespaces.
 apiVersion: argoproj.io/v1alpha1
@@ -17,6 +17,7 @@ spec:
     - https://kubernetes-sigs.github.io/external-dns
     - https://kubernetes-sigs.github.io/metrics-server
     - https://aws.github.io/eks-charts
+    - https://nats-io.github.io/k8s/helm/charts
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
@@ -29,6 +30,9 @@ spec:
       namespace: kube-system
     - server: "*"
       namespace: envoy-gateway-system
+    # Bus d'événements des services (add-on nats)
+    - server: "*"
+      namespace: shopflow-data
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -57,6 +61,8 @@ spec:
       kind: NodePool
     - group: karpenter.k8s.aws
       kind: EC2NodeClass
+    - group: storage.k8s.io
+      kind: StorageClass
   orphanedResources:
     warn: true
 ---

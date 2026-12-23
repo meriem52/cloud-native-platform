@@ -38,7 +38,7 @@ jobs:
       - name: Mypy (strict)
         run: mypy src
       - name: Start NATS JetStream (integration tests)
-        run: docker run -d --name nats -p 4222:4222 nats:2.11-alpine -js
+        run: docker run -d --name nats -p 4222:4222 nats:2.15.4-alpine -js
       - name: Pytest
         env:
           NATS_URL: nats://localhost:4222

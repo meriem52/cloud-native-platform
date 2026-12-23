@@ -25,6 +25,7 @@ SUBJECT_ORDER_CREATED = "orders.created"
 SUBJECT_RESERVED = "orders.inventory.reserved"
 SUBJECT_REJECTED = "orders.inventory.rejected"
 DURABLE = "inventory-order-created"
+RETRY_DELAY = 0.5  # seconds, doubled after each failed subscription
 
 
 class OrderLine(BaseModel):
@@ -152,10 +153,29 @@ class OrderCreatedConsumer:
         )
 
     async def _run(self) -> None:
+        """Consume until cancelled, subscribing again after any broker error.
+
+        Losing a server makes fetches fail (no responders, leadership change) while the
+        cluster elects new leaders: the task must outlive this, or reservations would stop
+        silently behind a healthy API.
+        """
+        from nats.errors import Error as NatsError
+
+        delay = RETRY_DELAY
+        while True:
+            try:
+                js = self._nc.jetstream()
+                sub = await self._subscribe(js)
+                delay = RETRY_DELAY
+                await self._consume(js, sub)
+            except (NatsError, TimeoutError) as exc:
+                log.warning("consumer interrupted, subscribing again in %.1fs: %r", delay, exc)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 10)
+
+    async def _consume(self, js: Any, sub: Any) -> None:
         import nats.errors
 
-        js = self._nc.jetstream()
-        sub = await self._subscribe(js)
         log.info("consuming %s with durable consumer %s", SUBJECT_ORDER_CREATED, DURABLE)
         while True:
             try:

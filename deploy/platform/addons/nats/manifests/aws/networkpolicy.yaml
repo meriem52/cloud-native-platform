@@ -1,0 +1,37 @@
+# NATS n'a pas encore d'authentification : seuls orders et inventory ouvrent une connexion cliente.
+# Les sondes du kubelet restent admises (trafic du nœud) ; le port de supervision 8222 est fermé aux pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nats
+  namespace: shopflow-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nats
+      app.kubernetes.io/instance: nats
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [shopflow-dev, shopflow-staging, shopflow-prod]
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [orders, inventory]
+      ports:
+        - {port: 4222, protocol: TCP}
+    # Routes entre serveurs du cluster NATS.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nats
+              app.kubernetes.io/instance: nats
+      ports:
+        - {port: 6222, protocol: TCP}

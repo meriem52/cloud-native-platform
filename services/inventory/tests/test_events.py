@@ -1,10 +1,12 @@
+import asyncio
 import json
 from typing import Any
 
 import pytest
 
+from inventory import events
 from inventory.domain import InventoryStore
-from inventory.events import SUBJECT_REJECTED, SUBJECT_RESERVED, handle
+from inventory.events import SUBJECT_REJECTED, SUBJECT_RESERVED, OrderCreatedConsumer, handle
 
 
 class FakeMsg:
@@ -91,3 +93,49 @@ async def test_publish_failure_is_retried(store: InventoryStore) -> None:
     msg = FakeMsg(event("o4", ("A", 1)))
     await handle(msg, store, FakePublisher(fail=True))
     assert msg.result == "nak"
+
+
+async def test_consumer_subscribes_again_after_broker_error(
+    store: InventoryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nats.js.errors import ServiceUnavailableError
+
+    monkeypatch.setattr(events, "RETRY_DELAY", 0.001)
+    msg, processed = FakeMsg(event("o1", ("A", 3))), asyncio.Event()
+
+    class FakeSubscription:
+        def __init__(self, results: list[Any]) -> None:
+            self.results = results
+
+        async def fetch(self, *_: Any, **__: Any) -> list[FakeMsg]:
+            if not self.results:
+                processed.set()
+                await asyncio.Event().wait()
+            result = self.results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return [result]
+
+    class FakeConnection:
+        def jetstream(self) -> FakePublisher:
+            return FakePublisher()
+
+    # The stream loses its leader: the first subscription fails, the next one gets the message.
+    subscriptions = [
+        FakeSubscription([ServiceUnavailableError()]),
+        FakeSubscription([msg]),
+    ]
+    consumer = OrderCreatedConsumer("nats://unused", store)
+    consumer._nc = FakeConnection()
+
+    async def subscribe(_js: Any) -> FakeSubscription:
+        return subscriptions.pop(0)
+
+    monkeypatch.setattr(consumer, "_subscribe", subscribe)
+    task = asyncio.create_task(consumer._run())
+    try:
+        await asyncio.wait_for(processed.wait(), timeout=5)
+        assert msg.result == "ack"
+        assert store.get("A").available == 2
+    finally:
+        task.cancel()

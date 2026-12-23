@@ -1,0 +1,10 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files). Add-on propre au profil aws : en local,
+# la boucle de dev utilise le NATS éphémère de deploy/dev/data.yaml, dans le même namespace.
+# Le nom donne celui du Service : nats.shopflow-data.svc.cluster.local, attendu par orders et inventory.
+name: nats
+namespace: shopflow-data
+manifests: true
+chart:
+  repoURL: https://nats-io.github.io/k8s/helm/charts
+  name: nats
+  version: 2.15.4

@@ -1,5 +1,6 @@
 # Dépendances de données pour la boucle de dev (Tilt) : PostgreSQL et NATS JetStream
-# éphémères (emptyDir). Jamais utilisé hors de kind : en cloud, RDS et un NATS managé.
+# éphémères (emptyDir). Jamais utilisé hors de kind : sur EKS, RDS et l'add-on nats
+# (deploy/platform/addons/nats, même version du serveur).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -95,7 +96,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: nats
-          image: nats:2.11-alpine
+          image: nats:2.15.4-alpine
           args: ["-js", "-sd", "/data", "-m", "8222"]
           ports:
             - {name: client, containerPort: 4222}

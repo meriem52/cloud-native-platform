@@ -32,7 +32,8 @@ infra/terraform/
   par KMS ; nœuds système Graviton AL2023 avec taint `CriticalAddonsOnly` ; les applications tournent sur
   des nœuds **Karpenter** (rôle de nœud, file SQS et règles EventBridge d'interruption Spot fournis).
   Le VPC CNI reçoit ses droits ENI par Pod Identity et s'installe avant les nœuds, qui sans lui
-  resteraient `NotReady` ; les rôles des nœuds n'ont pas ces droits.
+  resteraient `NotReady` ; les rôles des nœuds n'ont pas ces droits. Le driver **EBS CSI** (volumes des
+  StatefulSets, ex. NATS) a lui aussi son rôle Pod Identity et tourne sur les nœuds système.
 - **RDS** : mot de passe administrateur généré par RDS dans Secrets Manager (jamais dans l'état),
   `rds.force_ssl`, authentification IAM, Performance Insights, Enhanced Monitoring, stockage gp3
   auto-extensible, sauvegardes 7 jours minimum (validé par le module).

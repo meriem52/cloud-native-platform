@@ -19,7 +19,7 @@ import (
 
 func TestPublishOrderCreatedIsDeduplicated(t *testing.T) {
 	ctx := context.Background()
-	ctr, err := tcnats.Run(ctx, "nats:2.11-alpine")
+	ctr, err := tcnats.Run(ctx, "nats:2.15.4-alpine")
 	if err != nil {
 		t.Fatalf("start nats: %v", err)
 	}
@@ -29,7 +29,7 @@ func TestPublishOrderCreatedIsDeduplicated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pub, err := Connect(ctx, url)
+	pub, err := Connect(ctx, url, 1)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
@@ -76,13 +76,13 @@ func TestPublishOrderCreatedIsDeduplicated(t *testing.T) {
 func TestSagaConfirmsOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctr, err := tcnats.Run(ctx, "nats:2.11-alpine")
+	ctr, err := tcnats.Run(ctx, "nats:2.15.4-alpine")
 	if err != nil {
 		t.Fatalf("start nats: %v", err)
 	}
 	t.Cleanup(func() { _ = testcontainers.TerminateContainer(ctr) })
 	url, _ := ctr.ConnectionString(ctx)
-	pub, err := Connect(ctx, url)
+	pub, err := Connect(ctx, url, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

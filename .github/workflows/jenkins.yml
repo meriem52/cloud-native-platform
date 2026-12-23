@@ -160,9 +160,16 @@ jobs:
             --from-literal=jenkins-admin-user=admin --from-literal=jenkins-admin-password="${password}"
       - name: Install the official Jenkins chart
         run: |
+          # Seule la branche testée est découverte : sinon Jenkins construit toutes celles du dépôt, qui
+          # saturent le nœud et dont les agents faussent le contrôle de suppression plus bas.
+          [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]
+          yq '.controller.JCasC.configScripts.jobs |= sub("gitBranchDiscovery[(][)]",
+            "gitBranchDiscovery(); headWildcardFilter { includes(\"" + strenv(BRANCH) + "\"); excludes(\"\") }")' \
+            ci/jenkins/kubernetes/values.yaml > "$RUNNER_TEMP/values.yaml"
+          grep -q 'headWildcardFilter' "$RUNNER_TEMP/values.yaml"
           helm repo add jenkins https://charts.jenkins.io
           helm upgrade --install jenkins jenkins/jenkins --version "$JENKINS_CHART_VERSION" \
-            -n jenkins -f ci/jenkins/kubernetes/values.yaml --wait --timeout 15m
+            -n jenkins -f "$RUNNER_TEMP/values.yaml" --wait --timeout 15m
           kubectl -n jenkins port-forward svc/jenkins 8080:8080 >/tmp/pf.log 2>&1 &
           for _ in $(seq 1 60); do
             curl -fs -o /dev/null -u "admin:${JENKINS_PASSWORD}" "$JENKINS/api/json" && exit 0
