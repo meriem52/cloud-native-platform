@@ -27,7 +27,8 @@ Quand `INVENTORY_NATS_URL` est défini, le service s'abonne à `orders.created` 
 `inventory-order-created` (pull, ack explicite). Chaque commande est réservée puis un événement
 `orders.inventory.reserved` ou `orders.inventory.rejected` est publié. Les messages invalides sont
 terminés (`term`), les erreurs transitoires renvoyées avec délai (`nak`). Le consumer attend que le stream
-existe : c'est le producteur qui le déclare. La readiness passe à 503 si la connexion NATS est perdue.
+existe : c'est le producteur qui le déclare. Après une erreur du broker (ex. élection de leader), il se réabonne
+seul, avec un délai croissant. La readiness passe à 503 si la connexion NATS est perdue.
 
 ## Configuration
 

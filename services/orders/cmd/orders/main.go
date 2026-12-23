@@ -69,7 +69,7 @@ func run() error {
 	)
 	if cfg.NATSURL != "" {
 		connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		pub, err := events.Connect(connectCtx, cfg.NATSURL)
+		pub, err := events.Connect(connectCtx, cfg.NATSURL, cfg.NATSStreamReplicas)
 		cancel()
 		if err != nil {
 			return err
@@ -85,13 +85,20 @@ func run() error {
 			opts = append(opts, httpapi.WithPublisher(pub))
 		}
 		background.Go(func() {
-			if err := events.ConsumeInventoryResults(ctx, pub.JetStream(), repo, logger); err != nil {
-				logger.Error("inventory results consumer stopped", "error", err)
+			// Creating the consumer can fail while the NATS cluster elects a leader: retry.
+			for ctx.Err() == nil {
+				if err := events.ConsumeInventoryResults(ctx, pub.JetStream(), repo, logger); err != nil {
+					logger.Error("inventory results consumer failed, retrying", "error", err)
+					select {
+					case <-ctx.Done():
+					case <-time.After(2 * time.Second):
+					}
+				}
 			}
 		})
 		// Readiness also checks the broker connection.
 		opts = append(opts, httpapi.WithReadinessCheck("event bus", pub))
-		logger.Info("event-driven mode enabled", "stream", events.StreamName)
+		logger.Info("event-driven mode enabled", "stream", events.StreamName, "replicas", cfg.NATSStreamReplicas)
 	} else {
 		logger.Warn("NATS_URL not set, domain events are disabled")
 	}

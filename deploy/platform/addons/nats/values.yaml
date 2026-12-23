@@ -1,0 +1,62 @@
+# Valeurs communes du chart nats (https://github.com/nats-io/k8s/tree/main/helm/charts/nats).
+# Rôle : bus d'événements des services (stream ORDERS, docs/events). Trois serveurs, un par zone : le quorum
+# Raft (2 sur 3) survit à la perte d'un nœud Spot ou d'une zone.
+# Le nombre de copies d'un stream est choisi par son producteur (NATS_STREAM_REPLICAS du service orders).
+config:
+  cluster:
+    enabled: true
+    replicas: 3
+  jetstream:
+    enabled: true
+    fileStore:
+      pvc:
+        size: 10Gi
+        # Déclarée dans manifests/aws : gp3 chiffré, volume conservé si le PVC est supprimé.
+        storageClassName: shopflow-data
+      # Marge sous la taille du volume : JetStream refuse d'écrire avant que le disque soit plein.
+      maxSize: 8Gi
+container:
+  env:
+    # Le ramasse-miettes de Go s'active avant la limite mémoire du conteneur.
+    GOMEMLIMIT: 400MiB
+  merge:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 512Mi}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+# Recharge la configuration sans redémarrer le serveur.
+reloader:
+  merge:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 64Mi}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+podTemplate:
+  topologySpreadConstraints:
+    topology.kubernetes.io/zone:
+      maxSkew: 1
+      # Sans minDomains, le scheduler ignore les zones encore sans nœud et pourrait tout mettre dans une seule.
+      minDomains: 3
+      whenUnsatisfiable: DoNotSchedule
+  merge:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+# Un seul serveur indisponible à la fois : drain, consolidation Karpenter, remplacement d'AMI.
+podDisruptionBudget:
+  enabled: true
+# Pas de pod d'administration permanent : lancer nats-box à la demande (docs/runbooks/nats.md).
+natsBox:
+  enabled: false

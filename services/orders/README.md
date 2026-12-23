@@ -56,6 +56,7 @@ Le service est le producteur du stream `ORDERS` et pilote la **saga de commande*
 | `SHUTDOWN_TIMEOUT` | `15s` | Délai d'arrêt gracieux |
 | `DATABASE_URL` | vide | `postgres://user:pass@host:5432/orders?sslmode=require` |
 | `NATS_URL` | vide | `nats://nats:4222` ; active la publication d'événements |
+| `NATS_STREAM_REPLICAS` | `1` | Copies du stream `ORDERS` : 1, 3 ou 5, au plus le nombre de serveurs NATS |
 
 ## Tests
 

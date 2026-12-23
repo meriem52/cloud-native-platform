@@ -1,7 +1,7 @@
 # Catalogue des événements
 
 Bus : **NATS JetStream**, stream `ORDERS` (sujets `orders.>`, stockage fichier, rétention 7 jours,
-fenêtre de déduplication 2 minutes). Le stream appartient à son producteur, le service `orders`, qui le
+fenêtre de déduplication 2 minutes ; trois copies sur EKS, une ailleurs). Le stream appartient à son producteur, le service `orders`, qui le
 déclare au démarrage. Les consommateurs ne font que s'y abonner.
 
 Enveloppe commune, inspirée de CloudEvents 1.0 :
@@ -29,6 +29,8 @@ Enveloppe commune, inspirée de CloudEvents 1.0 :
   métier, donc un retry du producteur dans la fenêtre de 2 minutes n'est stocké qu'une fois.
 - **Consommation** : at-least-once (ack explicite, `max_deliver=10`, `ack_wait=30s`). Les handlers sont
   idempotents (réservation indexée par `order_id`).
+- **Perte d'un serveur NATS** : `orders` réessaie depuis l'outbox et les consommateurs se réabonnent, le temps
+  que le cluster élise un nouveau leader (quelques secondes).
 - **Messages invalides** : `term` (pas de redélivraison inutile) ; erreurs transitoires : `nak` avec délai.
 - **Transactional outbox** : `orders` écrit la commande et l'événement dans la même transaction
   PostgreSQL (table `outbox`). Un relais publie les lignes en attente (`FOR UPDATE SKIP LOCKED`, donc

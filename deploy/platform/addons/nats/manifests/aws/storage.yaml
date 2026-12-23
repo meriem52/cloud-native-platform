@@ -1,0 +1,19 @@
+# Volumes des données applicatives sur EKS, créés par le driver EBS CSI (add-on managé, module Terraform eks).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: shopflow-data
+  annotations:
+    # Avant le StatefulSet (vague 0).
+    argocd.argoproj.io/sync-wave: "-1"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  csi.storage.k8s.io/fstype: ext4
+  # Clé KMS aws/ebs du compte.
+  encrypted: "true"
+# Le volume est créé dans la zone du nœud choisi pour le pod.
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+# Supprimer un PVC ne détruit pas les messages : le volume est à supprimer à la main.
+reclaimPolicy: Retain

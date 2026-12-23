@@ -1,4 +1,5 @@
 data "aws_partition" "current" {}
+data "aws_region" "current" {}
 
 locals {
   partition = data.aws_partition.current.partition
@@ -212,6 +213,37 @@ resource "aws_eks_addon" "coredns" {
   tags = var.tags
 
   depends_on = [aws_eks_node_group.system]
+}
+
+# Volumes EBS des StatefulSets (ex. NATS JetStream). Les droits EC2 vont au seul contrôleur du driver.
+module "ebs_csi_identity" {
+  source = "../workload-identity"
+
+  cluster_name        = aws_eks_cluster.this.name
+  namespace           = "kube-system"
+  service_account     = "ebs-csi-controller-sa"
+  managed_policy_arns = { ebs-csi = "arn:${local.partition}:iam::aws:policy/AmazonEBSCSIDriverPolicyV2" }
+  tags                = var.tags
+}
+
+# Contrôleur (Deployment) sur les nœuds système ; l'agent (DaemonSet) tourne sur tous les nœuds.
+# La StorageClass est déclarée en GitOps (deploy/platform/addons/nats/manifests/aws).
+resource "aws_eks_addon" "ebs_csi" {
+  cluster_name                = aws_eks_cluster.this.name
+  addon_name                  = "aws-ebs-csi-driver"
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "PRESERVE"
+  configuration_values = jsonencode({
+    controller = {
+      # Pod Identity ne fournit que les identifiants et l'IMDS est fermé aux pods : région explicite.
+      region       = data.aws_region.current.region
+      nodeSelector = { "node.shopflow.io/pool" = "system" }
+      tolerations  = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
+    }
+  })
+  tags = var.tags
+
+  depends_on = [aws_eks_node_group.system, module.ebs_csi_identity]
 }
 
 moved {

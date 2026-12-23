@@ -3,8 +3,9 @@
 Briques de cluster partagées par les services, déployées par Argo CD depuis ce dépôt
 ([ADR 0006](../../docs/adr/0006-add-ons-plateforme-en-gitops.md),
 [ADR 0008](../../docs/adr/0008-dns-et-certificats-sur-aws.md),
-[ADR 0009](../../docs/adr/0009-exposition-https-sur-eks.md) et
-[ADR 0011](../../docs/adr/0011-noeuds-applicatifs-avec-karpenter.md) pour AWS).
+[ADR 0009](../../docs/adr/0009-exposition-https-sur-eks.md),
+[ADR 0011](../../docs/adr/0011-noeuds-applicatifs-avec-karpenter.md) et
+[ADR 0012](../../docs/adr/0012-nats-jetstream-sur-eks.md) pour AWS).
 
 | Add-on | Rôle | Namespace | Profil `local` (kind) | Profil `aws` (EKS) |
 | --- | --- | --- | --- | --- |
@@ -14,6 +15,7 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [envoy-gateway](addons/envoy-gateway) | Contrôleur Gateway API (CRD comprises) et `Gateway` partagé | `envoy-gateway-system` | `Gateway` `shopflow`, HTTP en NodePort 30080 | `Gateway` `shopflow`, HTTP et HTTPS (wildcard Let's Encrypt) derrière un NLB public |
 | [aws-load-balancer-controller](addons/aws-load-balancer-controller) | NLB des Services `loadBalancerClass: service.k8s.aws/nlb` | `kube-system` | non installé | NLB en cibles IP pour le `Gateway` |
 | [karpenter](addons/karpenter) | Nœuds EC2 des applications, créés et retirés à la demande | `kube-system` | non installé | `NodePool` `default` (Spot et à la demande, arm64 et amd64) |
+| [nats](addons/nats) | Bus d'événements JetStream des services | `shopflow-data` | non installé (NATS éphémère de [`deploy/dev`](../dev/data.yaml)) | 3 serveurs, un par zone, volumes EBS gp3 chiffrés |
 
 ## Organisation
 
@@ -155,6 +157,24 @@ kubectl -n kube-system logs deploy/karpenter | grep -E 'launched|disrupting'
   `kubectl delete nodepool --all` et attendre la fin des `NodeClaim` avant `terraform destroy`. Les instances
   de Karpenter ne sont pas dans l'état Terraform et resteraient facturées.
 
+### Bus d'événements (NATS JetStream)
+
+```text
+orders (outbox) ──▶ nats.shopflow-data:4222 ──▶ stream ORDERS, 3 copies ──▶ inventory
+                    nats-0 (zone a) · nats-1 (zone b) · nats-2 (zone c), un volume EBS chacun
+```
+
+- Le quorum (2 serveurs sur 3) tient à la perte d'un nœud Spot ou d'une zone. Les serveurs sont répartis
+  par zone (`minDomains: 3`) et le PDB n'en laisse partir qu'un à la fois.
+- `orders` possède le stream et choisit son nombre de copies : `NATS_STREAM_REPLICAS`, à 3 dans
+  [`values-aws-dev.yaml`](../helm/values/orders/values-aws-dev.yaml), à 1 ailleurs.
+- La StorageClass `shopflow-data` (gp3, chiffrée, extensible) garde le volume si le PVC est supprimé. Le
+  driver EBS CSI et son rôle Pod Identity viennent du module Terraform
+  [`eks`](../../infra/terraform/modules/eks), à appliquer avant la synchro.
+- La NetworkPolicy n'admet que les pods `orders` et `inventory` sur le port 4222.
+- Exploitation (état, extension, montée de version, suppression) :
+  [runbook NATS](../../docs/runbooks/nats.md).
+
 ## Utiliser les add-ons depuis un service
 
 ```yaml
@@ -221,9 +241,18 @@ refusée sur le listener `http`. Il fait valider le `NodePool` et l'`EC2NodeClas
 (règles CEL, valeurs par défaut), sans contrôleur ni nœud. Il enregistre ensuite un cluster EKS fictif et vérifie que
 `addon.aws.yaml` n'est pris que pour le profil `aws`.
 
+Le job `NATS JetStream on kind (3 zones)` applique l'add-on `nats` tel que rendu pour `aws-dev` (volumes
+locaux à la place d'EBS) avec les vrais services `orders` et `inventory`, puis lance
+[`scripts/nats-e2e.sh`](../../scripts/nats-e2e.sh) : un serveur par zone, commande confirmée par la saga,
+stream à trois copies synchronisées, pod étranger bloqué, perte brutale du leader puis redémarrage de tous
+les serveurs sans message perdu.
+
 ## Limites connues
 
 - Le lancement réel d'un nœud par Karpenter n'est pas testé en CI (aucun compte AWS).
-- `orders` et `inventory` attendent sur `aws-dev` un NATS (J30g), et `orders` le Secret
-  `orders-database` tiré de Secrets Manager (J43).
+- `orders` attend sur `aws-dev` le Secret `orders-database` tiré de Secrets Manager (J43).
+- La création de volumes EBS n'est pas testée en CI, pour la même raison.
+- NATS n'a ni authentification ni TLS : seule la NetworkPolicy protège le bus. Le VPC CNI d'EKS n'applique
+  pas les NetworkPolicies par défaut ; elle ne prendra effet sur `aws-dev` qu'une fois cette fonction activée
+  (J44). D'ici là, tout pod du cluster peut joindre NATS.
 - En local, le `Gateway` reste en HTTP.

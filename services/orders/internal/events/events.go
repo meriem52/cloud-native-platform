@@ -84,8 +84,9 @@ type JetStreamPublisher struct {
 	js jetstream.JetStream
 }
 
-// Connect opens a NATS connection and ensures the ORDERS stream exists.
-func Connect(ctx context.Context, url string) (*JetStreamPublisher, error) {
+// Connect opens a NATS connection and ensures the ORDERS stream exists with the given number of
+// replicas (changing it on an existing stream is applied online by the server).
+func Connect(ctx context.Context, url string, replicas int) (*JetStreamPublisher, error) {
 	nc, err := nats.Connect(url,
 		nats.Name("orders"),
 		nats.MaxReconnects(-1),
@@ -106,6 +107,7 @@ func Connect(ctx context.Context, url string) (*JetStreamPublisher, error) {
 		Retention:  jetstream.LimitsPolicy,
 		MaxAge:     7 * 24 * time.Hour,
 		Duplicates: 2 * time.Minute,
+		Replicas:   replicas,
 	})
 	if err != nil {
 		nc.Close()

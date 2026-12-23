@@ -2,6 +2,9 @@ mock_provider "aws" {
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
   }
+  mock_data "aws_region" {
+    defaults = { region = "eu-west-3" }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
@@ -109,6 +112,36 @@ run "network_addons_come_with_their_own_identity" {
       !endswith(a.policy_arn, "AmazonEKS_CNI_Policy")
     ])
     error_message = "Les rôles des nœuds ne doivent pas porter les droits ENI."
+  }
+}
+
+run "ebs_volumes_are_available_to_stateful_workloads" {
+  command = plan
+
+  assert {
+    condition     = module.ebs_csi_identity.association.namespace == "kube-system" && module.ebs_csi_identity.association.service_account == "ebs-csi-controller-sa"
+    error_message = "Le contrôleur EBS CSI doit recevoir ses droits EC2 par Pod Identity."
+  }
+
+  assert {
+    condition     = jsondecode(aws_eks_addon.ebs_csi.configuration_values).controller.region == "eu-west-3"
+    error_message = "La région doit être explicite : l'IMDS est inaccessible depuis les pods."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_eks_addon.ebs_csi.configuration_values).controller.nodeSelector["node.shopflow.io/pool"] == "system" &&
+      one(jsondecode(aws_eks_addon.ebs_csi.configuration_values).controller.tolerations).key == "CriticalAddonsOnly"
+    )
+    error_message = "Le contrôleur EBS CSI doit tourner sur les nœuds système."
+  }
+
+  assert {
+    condition = alltrue([
+      for a in concat(values(aws_iam_role_policy_attachment.node), values(aws_iam_role_policy_attachment.karpenter_node)) :
+      !strcontains(a.policy_arn, "EBSCSI")
+    ])
+    error_message = "Les rôles des nœuds ne doivent pas porter les droits EBS."
   }
 }
 

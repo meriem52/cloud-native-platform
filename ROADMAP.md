@@ -64,7 +64,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J30d — Exposition sur EKS : `Gateway` HTTPS (wildcard Let's Encrypt), AWS Load Balancer Controller (NLB en cibles IP), add-ons par profil
 - [x] J30e — Cluster `aws-dev` dans Argo CD (Secret de cluster, rôle IAM, Access Entry EKS), routes en HTTPS et redirection HTTP
 - [x] J30f — Nœuds applicatifs sur EKS : contrôleur Karpenter en add-on du profil `aws` (rôle Pod Identity, `EC2NodeClass`, `NodePool`)
-- [ ] J30g — NATS JetStream en GitOps sur `aws-dev` (chart officiel, StatefulSet persistant, namespace `shopflow-data`)
+- [x] J30g — NATS JetStream en GitOps sur `aws-dev` (chart officiel, StatefulSet persistant, namespace `shopflow-data`)
 
 ## P6 — Observabilité
 

@@ -7,6 +7,7 @@ name: Argo CD
 # validé hors cluster (job aws-profile) : aucun compte AWS n'est nécessaire. Sur kind, un cluster EKS
 # fictif est enregistré dans Argo CD : ses Applications sont générées mais ne peuvent rien déployer,
 # et la redirection HTTP vers HTTPS du Gateway aws est testée avec un certificat de l'AC locale.
+# L'add-on nats tourne sur un cluster kind à trois zones avec orders et inventory (job nats).
 
 on:
   pull_request:
@@ -17,6 +18,10 @@ on:
       - "scripts/argocd-up.sh"
       - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
+      - "scripts/nats-e2e.sh"
+      - "deploy/kind/cluster-3-zones.yaml"
+      - "services/orders/internal/events/**"
+      - "services/inventory/src/inventory/events.py"
       - ".github/workflows/argocd.yml"
   push:
     branches: [main]
@@ -27,6 +32,10 @@ on:
       - "scripts/argocd-up.sh"
       - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
+      - "scripts/nats-e2e.sh"
+      - "deploy/kind/cluster-3-zones.yaml"
+      - "services/orders/internal/events/**"
+      - "services/inventory/src/inventory/events.py"
       - ".github/workflows/argocd.yml"
 
 permissions:
@@ -206,6 +215,28 @@ jobs:
           pool=$(sel NodePool default)
           test "$(yq '.spec.template.spec.nodeClassRef.name' <<<"$pool")" = "$(yq '.metadata.name' <<<"$class")"
           yq -e '.spec.limits.cpu and .spec.limits.memory' <<<"$pool" >/dev/null
+      - name: aws profile runs NATS JetStream on encrypted EBS volumes
+        run: |
+          r="$RUNNER_TEMP/aws-dev"
+          sel() { yq "select(.kind == \"$1\" and .metadata.name == \"$2\")" "$r/nats.yaml"; }
+          sts=$(sel StatefulSet nats)
+          class=$(yq '.spec.volumeClaimTemplates[0].spec.storageClassName' <<<"$sts")
+          test "$(sel StorageClass "$class" | yq '.provisioner')" = ebs.csi.aws.com
+          test "$(sel StorageClass "$class" | yq '.parameters.encrypted')" = true
+          test "$(sel StorageClass "$class" | yq '.reclaimPolicy')" = Retain
+          # Le driver qui crée ces volumes est installé par Terraform.
+          grep -q '"aws-ebs-csi-driver"' infra/terraform/modules/eks/main.tf
+          # Le Service est celui que les services appellent, et le stream n'a pas plus de copies que de serveurs.
+          namespace=$(yq '.namespace' deploy/platform/addons/nats/addon.aws.yaml)
+          url="nats://$(sel Service nats | yq '.metadata.name').${namespace}.svc.cluster.local:4222"
+          test "$(yq '.env.NATS_URL' deploy/helm/values/orders/values.yaml)" = "$url"
+          test "$(yq '.env.INVENTORY_NATS_URL' deploy/helm/values/inventory/values.yaml)" = "$url"
+          replicas=$(yq '.env.NATS_STREAM_REPLICAS' deploy/helm/values/orders/values-aws-dev.yaml)
+          test "$replicas" -le "$(yq '.spec.replicas' <<<"$sts")"
+          # Même serveur en local (compose, Tilt) et sur EKS.
+          image=$(yq '.spec.template.spec.containers[] | select(.name == "nats") | .image' <<<"$sts")
+          test "$(yq '.services.nats.image' compose.yaml)" = "$image"
+          grep -q "image: ${image}\$" deploy/dev/data.yaml
       - name: Cluster registration produces a credential-free Secret
         run: |
           jq -n '{cluster_name: "shopflow-dev", ca_data: "Y2E=",
@@ -236,6 +267,41 @@ jobs:
           # Add-ons propres au profil aws : absents du rendu local.
           test ! -e "$r/aws-load-balancer-controller.yaml"
           test ! -e "$r/karpenter.yaml"
+          test ! -e "$r/nats.yaml"
+
+  nats:
+    name: NATS JetStream on kind (3 zones)
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: nats
+          version: v0.30.0
+          config: deploy/kind/cluster-3-zones.yaml
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Build and load the services
+        run: |
+          for svc in orders inventory; do
+            docker build -t "shopflow-${svc}:e2e" "services/${svc}"
+            kind load docker-image "shopflow-${svc}:e2e" --name nats
+          done
+      - name: Saga, network isolation and failure recovery
+        run: |
+          ./scripts/platform-render.sh aws-dev aws "$RUNNER_TEMP/aws-dev"
+          ./scripts/nats-e2e.sh "$RUNNER_TEMP/aws-dev/nats.yaml"
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods,pvc,pv -A -o wide || true
+          kubectl -n shopflow-data describe pods || true
+          kubectl -n shopflow-data logs -l app.kubernetes.io/name=nats -c nats --prefix --tail=60 || true
+          kubectl -n shopflow-dev logs deploy/orders --tail=60 || true
+          kubectl -n shopflow-dev logs deploy/inventory --tail=60 || true
 
   kind:
     name: app-of-apps on kind
@@ -560,12 +626,13 @@ jobs:
           test "$(get karpenter-aws-dev '{.spec.sources[2].path}')" = deploy/platform/addons/karpenter/manifests/aws
           test "$(get karpenter-aws-dev '{.spec.sources[3].path}')" = deploy/platform/clusters/aws-dev/manifests/karpenter
           test -z "$(get envoy-gateway-aws-dev '{.spec.sources[3].path}')"
+          test "$(get nats-aws-dev '{.spec.destination.namespace}')" = shopflow-data
           test "$(get gateway-aws-dev '{.spec.destination.server}')" = "$(jq -r .server "$RUNNER_TEMP/tf.json")"
           test "$(get gateway-aws-dev '{.spec.destination.namespace}')" = shopflow-dev
           test "$(get gateway-aws-dev '{.spec.syncPolicy.automated.selfHeal}')" = true
           get gateway-aws-dev '{.spec.source.helm.valueFiles}' | grep -q '"../values/gateway/values-aws-dev.yaml"'
           # Destination autorisée par l'AppProject : le contrôleur a évalué l'Application sans la rejeter.
-          for app in gateway-aws-dev cert-manager-aws-dev karpenter-aws-dev; do
+          for app in gateway-aws-dev cert-manager-aws-dev karpenter-aws-dev nats-aws-dev; do
             kubectl -n argocd wait "application/$app" --for=jsonpath='{.status.conditions[0].type}' --timeout=3m
             get "$app" '{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' | tee "$RUNNER_TEMP/conditions"
             if grep -q InvalidSpecError "$RUNNER_TEMP/conditions"; then exit 1; fi
@@ -573,6 +640,7 @@ jobs:
           # Le cluster local (profil local) n'a pas reçu l'add-on propre à aws.
           if kubectl -n argocd get application aws-load-balancer-controller-local 2>/dev/null; then exit 1; fi
           if kubectl -n argocd get application karpenter-local 2>/dev/null; then exit 1; fi
+          if kubectl -n argocd get application nats-local 2>/dev/null; then exit 1; fi
       - name: Unregistering the cluster removes its Applications only
         run: |
           local_apps=$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)
