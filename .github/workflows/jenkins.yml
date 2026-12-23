@@ -163,7 +163,7 @@ jobs:
           # Seule la branche testée est découverte : sinon Jenkins construit toutes celles du dépôt, qui
           # saturent le nœud et dont les agents faussent le contrôle de suppression plus bas.
           [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]
-          yq '.controller.JCasC.configScripts.jobs |= sub("gitBranchDiscovery\(\)",
+          yq '.controller.JCasC.configScripts.jobs |= sub("gitBranchDiscovery[(][)]",
             "gitBranchDiscovery(); headWildcardFilter { includes(\"" + strenv(BRANCH) + "\"); excludes(\"\") }")' \
             ci/jenkins/kubernetes/values.yaml > "$RUNNER_TEMP/values.yaml"
           grep -q 'headWildcardFilter' "$RUNNER_TEMP/values.yaml"
