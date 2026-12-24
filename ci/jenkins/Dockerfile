@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Contrôleur Jenkins « as code » : plugins déclarés, configuration JCasC, aucun assistant
 # de démarrage. Le CLI Docker (avec compose et buildx) vient de l'image officielle docker:cli.
-FROM docker:27-cli AS docker-cli
+FROM docker:29-cli AS docker-cli
 
 FROM jenkins/jenkins:lts-jdk21
 USER root
