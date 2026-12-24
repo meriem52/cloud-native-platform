@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
+from inventory import telemetry
 from inventory.domain import InsufficientStockError, InventoryStore, UnknownSkuError
 
 log = logging.getLogger("inventory.events")
@@ -85,26 +86,31 @@ def decide(store: InventoryStore, event: OrderCreated) -> Outcome:
 
 
 async def handle(msg: Message, store: InventoryStore, publisher: Publisher) -> None:
-    try:
-        event = OrderCreated.model_validate_json(msg.data)
-    except ValidationError as exc:
-        # Poison message: retrying cannot succeed, stop redelivery.
-        log.error("invalid OrderCreated event, terminating", extra={"error": str(exc)})
-        await msg.term()
-        return
-    try:
-        outcome = decide(store, event)
-        await publisher.publish(
-            outcome.subject,
-            json.dumps(outcome.payload).encode(),
-            headers={"Nats-Msg-Id": f"{outcome.subject}:{event.data.order_id}"},
-        )
-    except Exception:
-        log.exception("failed to process order %s, will retry", event.data.order_id)
-        await msg.nak(delay=5)
-        return
-    log.info("processed order %s -> %s", event.data.order_id, outcome.subject)
-    await msg.ack()
+    subject = getattr(msg, "subject", SUBJECT_ORDER_CREATED)
+    with telemetry.process_span(subject, getattr(msg, "headers", None)) as span:
+        try:
+            event = OrderCreated.model_validate_json(msg.data)
+        except ValidationError as exc:
+            # Poison message: retrying cannot succeed, stop redelivery.
+            log.error("invalid OrderCreated event, terminating", extra={"error": str(exc)})
+            telemetry.mark_error(span, "invalid event")
+            await msg.term()
+            return
+        try:
+            outcome = decide(store, event)
+            # The result event continues the same trace (traceparent in the NATS headers).
+            headers = telemetry.inject({"Nats-Msg-Id": f"{outcome.subject}:{event.data.order_id}"})
+            await publisher.publish(
+                outcome.subject, json.dumps(outcome.payload).encode(), headers=dict(headers)
+            )
+        except Exception:
+            log.exception("failed to process order %s, will retry", event.data.order_id)
+            telemetry.mark_error(span, "processing failed")
+            await msg.nak(delay=5)
+            return
+        telemetry.reservations.add(1, {"outcome": outcome.subject.rsplit(".", 1)[-1]})
+        log.info("processed order %s -> %s", event.data.order_id, outcome.subject)
+        await msg.ack()
 
 
 class OrderCreatedConsumer:

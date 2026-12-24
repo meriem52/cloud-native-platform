@@ -83,9 +83,14 @@ func (r *Repository) Create(ctx context.Context, o order.Order) error {
 		if err != nil {
 			return fmt.Errorf("encode OrderCreated: %w", err)
 		}
+		// The request's trace context travels with the event: the relay publishes it in the same trace.
+		traceContext, err := json.Marshal(events.TraceCarrier(ctx))
+		if err != nil {
+			return fmt.Errorf("encode trace context: %w", err)
+		}
 		_, err = tx.Exec(ctx,
-			`INSERT INTO outbox (aggregate_id, subject, msg_id, payload) VALUES ($1, $2, $3, $4)`,
-			o.ID, events.SubjectOrderCreated, o.ID, payload)
+			`INSERT INTO outbox (aggregate_id, subject, msg_id, payload, trace_context) VALUES ($1, $2, $3, $4, $5)`,
+			o.ID, events.SubjectOrderCreated, o.ID, payload, traceContext)
 		if err != nil {
 			return fmt.Errorf("insert outbox event: %w", err)
 		}

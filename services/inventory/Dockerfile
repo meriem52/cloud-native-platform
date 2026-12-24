@@ -11,7 +11,8 @@ FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/meriem52/cloud-native-platform" \
       org.opencontainers.image.title="inventory" \
       org.opencontainers.image.licenses="MIT"
-ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ARG VERSION=dev
+ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 INVENTORY_VERSION=${VERSION}
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home app
 COPY --from=build /venv /venv
 USER 10001:10001

@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Path, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from inventory import telemetry
 from inventory.config import Settings
 from inventory.domain import (
     DEMO_STOCK,
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None, store: InventoryStore | None = 
             await consumer.stop()
 
     app = FastAPI(title="ShopFlow Inventory API", version="0.1.0", lifespan=lifespan)
+    telemetry.setup(app, version=settings.version)
     app.state.store = store
     app.state.ready = True
 

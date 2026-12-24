@@ -11,6 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/events"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/order"
 )
@@ -97,5 +102,37 @@ func TestUpdateStatus(t *testing.T) {
 	got, _ := repo.Get(ctx, o.ID)
 	if got.Status != order.StatusRejected {
 		t.Fatalf("status = %s", got.Status)
+	}
+}
+
+type tracePublisher struct{ traceIDs []string }
+
+func (p *tracePublisher) PublishRaw(ctx context.Context, _, _ string, _ []byte) error {
+	p.traceIDs = append(p.traceIDs, trace.SpanContextFromContext(ctx).TraceID().String())
+	return nil
+}
+
+func TestOutboxRelayContinuesTheRequestTrace(t *testing.T) {
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	tp := sdktrace.NewTracerProvider()
+	pool := startPostgres(t)
+	repo := New(pool)
+
+	reqCtx, span := tp.Tracer("test").Start(context.Background(), "POST /v1/orders")
+	o := order.NewOrder(order.CreateRequest{CustomerID: "c1", Currency: "EUR", Items: []order.Item{
+		{SKU: "SKU-1", Quantity: 1, UnitPriceCents: 100},
+	}}, time.Now())
+	if err := repo.Create(reqCtx, o); err != nil {
+		t.Fatal(err)
+	}
+	span.End()
+
+	// The relay runs later, in a background context without any span.
+	pub := &tracePublisher{}
+	if _, err := NewRelay(pool, pub, slog.New(slog.NewTextHandler(io.Discard, nil))).RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := span.SpanContext().TraceID().String(); len(pub.traceIDs) != 1 || pub.traceIDs[0] != want {
+		t.Fatalf("relayed trace ids = %v, want [%s]", pub.traceIDs, want)
 	}
 }

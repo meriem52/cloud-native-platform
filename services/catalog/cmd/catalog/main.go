@@ -15,6 +15,7 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/catalog/internal/config"
 	"github.com/meriem52/cloud-native-platform/services/catalog/internal/httpapi"
 	"github.com/meriem52/cloud-native-platform/services/catalog/internal/product"
+	"github.com/meriem52/cloud-native-platform/services/catalog/internal/telemetry"
 )
 
 // version is injected at build time with -ldflags "-X main.version=...".
@@ -32,13 +33,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).
+	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))).
 		With("service", "catalog", "version", version)
+
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), "catalog", version)
+	if err != nil {
+		return fmt.Errorf("init telemetry: %w", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+	logger.Info("telemetry", "otlp_export", telemetry.Enabled())
 
 	api := httpapi.New(product.NewMemoryRepository(product.DemoProducts()...), logger)
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           api.Handler(),
+		Handler:           telemetry.Middleware("catalog", api.Handler()),
 		ReadTimeout:       cfg.ReadTimeout,
 		ReadHeaderTimeout: cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,
