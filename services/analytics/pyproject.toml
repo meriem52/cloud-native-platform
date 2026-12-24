@@ -9,10 +9,10 @@ dependencies = [
   "pydantic-settings>=2.6,<3",
   "nats-py>=2.9,<3",
   "duckdb>=1.4,<2",
-  "opentelemetry-api>=1.46,<2",
-  "opentelemetry-sdk>=1.46,<2",
-  "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
-  "opentelemetry-instrumentation-fastapi>=0.67b0",
+  "opentelemetry-api>=1.46.2,<2",
+  "opentelemetry-sdk>=1.46.2,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.46.2,<2",
+  "opentelemetry-instrumentation-fastapi>=0.67b2",
 ]
 
 [project.optional-dependencies]
