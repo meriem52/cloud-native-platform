@@ -18,4 +18,5 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0011](0011-noeuds-applicatifs-avec-karpenter.md) | Nœuds applicatifs sur EKS : Karpenter géré par Argo CD | accepté |
 | [0012](0012-nats-jetstream-sur-eks.md) | NATS JetStream sur EKS : trois serveurs, volumes EBS et stream répliqué | accepté |
 | [0013](0013-opentelemetry.md) | OpenTelemetry comme seul standard de télémétrie applicative | accepté |
+| [0014](0014-pipeline-observabilite.md) | Pipeline d'observabilité : collectors OpenTelemetry, Prometheus, Loki, Tempo et SLO as code | accepté |
 | [0015](0015-chaine-d-approvisionnement.md) | Chaîne d'approvisionnement logicielle : scans, SBOM, signatures et provenance | accepté |

@@ -1,0 +1,60 @@
+# SLO du service inventory (Sloth). Source des règles générées dans
+# deploy/platform/addons/kube-prometheus-stack/manifests/common/ : ne pas éditer le généré,
+# lancer scripts/observability-generate.sh.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: inventory
+  namespace: observability
+spec:
+  service: inventory
+  labels:
+    owner: inventory
+    tier: "1"
+  slos:
+    - name: requests-availability
+      objective: 99.5
+      description: "Part des requêtes HTTP de inventory servies sans erreur 5xx, sur 30 jours."
+      sli:
+        events:
+          # « or vector(0) » : sans aucune 5xx, le ratio vaut 0 au lieu de disparaître.
+          errorQuery: >-
+            (sum(rate(http_server_request_duration_seconds_count{job="shopflow/inventory",http_response_status_code=~"5.."}[{{.window}}]))
+            or vector(0))
+          totalQuery: sum(rate(http_server_request_duration_seconds_count{job="shopflow/inventory"}[{{.window}}]))
+      alerting:
+        name: InventoryAvailabilityBudgetBurn
+        labels:
+          category: availability
+        annotations:
+          summary: "inventory : le budget d'erreur de disponibilité brûle trop vite"
+          runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/slo-availability.md
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning
+    - name: requests-latency
+      objective: 99.0
+      description: "Part des requêtes HTTP de inventory servies en moins de 250 ms, sur 30 jours."
+      sli:
+        events:
+          errorQuery: >-
+            sum(rate(http_server_request_duration_seconds_count{job="shopflow/inventory"}[{{.window}}]))
+            -
+            sum(rate(http_server_request_duration_seconds_bucket{job="shopflow/inventory",le="0.25"}[{{.window}}]))
+          totalQuery: sum(rate(http_server_request_duration_seconds_count{job="shopflow/inventory"}[{{.window}}]))
+      alerting:
+        name: InventoryLatencyBudgetBurn
+        labels:
+          category: latency
+        annotations:
+          summary: "inventory : trop de requêtes au-delà de 250 ms"
+          runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/slo-latency.md
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning

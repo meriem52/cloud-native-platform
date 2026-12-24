@@ -18,9 +18,12 @@ spec:
     - https://kubernetes-sigs.github.io/metrics-server
     - https://aws.github.io/eks-charts
     - https://nats-io.github.io/k8s/helm/charts
+    - https://open-telemetry.github.io/opentelemetry-helm-charts
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
+    - ghcr.io/prometheus-community/charts
+    - ghcr.io/grafana-community/helm-charts
   destinations:
     - server: "*"
       namespace: cert-manager
@@ -33,6 +36,9 @@ spec:
     # Bus d'événements des services (add-on nats)
     - server: "*"
       namespace: shopflow-data
+    # Observabilité : collectors, Prometheus, Alertmanager, Grafana, Loki, Tempo
+    - server: "*"
+      namespace: observability
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -141,6 +147,7 @@ spec:
         syncOptions:
           - CreateNamespace=true
           - ServerSideApply=true
+          - SkipDryRunOnMissingResource=true
         retry:
           limit: 10
           backoff:
@@ -168,6 +175,11 @@ spec:
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD
           ref: values
+      {{- if eq (get . "commonManifests" | toString) "true" }}
+        - repoURL: https://github.com/meriem52/cloud-native-platform.git
+          targetRevision: HEAD
+          path: {{ .path.path }}/manifests/common
+      {{- end }}
       {{- if .manifests }}
         - repoURL: https://github.com/meriem52/cloud-native-platform.git
           targetRevision: HEAD

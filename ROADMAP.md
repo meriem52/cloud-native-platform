@@ -69,12 +69,12 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 ## P6 — Observabilité
 
 - [x] J31 — Instrumentation OpenTelemetry des services (traces, métriques, logs corrélés)
-- [ ] J32 — OpenTelemetry Collector (agent DaemonSet + gateway), pipelines et sampling tail-based
-- [ ] J33 — kube-prometheus-stack : Prometheus, Alertmanager, ServiceMonitors des services
-- [ ] J34 — Grafana : dashboards as code (RED par service, USE par nœud), provisioning GitOps
-- [ ] J35 — Loki (logs) et Tempo (traces) avec corrélation logs ↔ traces ↔ métriques (exemplars)
-- [ ] J36 — SLO as code avec Sloth : SLO de disponibilité et latence, alertes multi-burn-rate
-- [ ] J37 — Runbooks liés aux alertes et routage Alertmanager
+- [x] J32 — OpenTelemetry Collector (agent DaemonSet + gateway), pipelines et sampling tail-based
+- [x] J33 — kube-prometheus-stack : Prometheus, Alertmanager, ServiceMonitors des services
+- [x] J34 — Grafana : dashboards as code (RED par service, USE par nœud), provisioning GitOps
+- [x] J35 — Loki (logs) et Tempo (traces) avec corrélation logs ↔ traces ↔ métriques (exemplars)
+- [x] J36 — SLO as code avec Sloth : SLO de disponibilité et latence, alertes multi-burn-rate
+- [x] J37 — Runbooks liés aux alertes et routage Alertmanager
 
 ## P7 — Sécurité & supply chain
 

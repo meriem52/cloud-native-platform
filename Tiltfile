@@ -66,6 +66,9 @@ for svc in SERVICES:
         set=[
             'image.repository=%s' % image,
             'image.tag=tilt',
+            # Pas de collector dans la boucle locale : SDK OpenTelemetry désactivé.
+            'telemetry.enabled=false',
+            'env.OTEL_SDK_DISABLED=true',
         ],
     ))
 

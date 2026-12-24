@@ -61,6 +61,9 @@ for spec in "${PLATFORM}"/addons/*/addon.yaml "${PLATFORM}"/addons/*/addon."${pr
   helm template "$name" "${source[@]}" --version "$version" --namespace "$namespace" \
     --include-crds "${values[@]}" >"${out}/${name}.yaml"
 
+  if [[ "$(yq '.commonManifests // false' "$spec")" == "true" ]]; then
+    append_manifests "${dir}/manifests/common" "${out}/${name}.yaml"
+  fi
   if [[ "$(yq '.manifests' "$spec")" == "true" ]]; then
     append_manifests "${dir}/manifests/${profile}" "${out}/${name}.yaml"
   fi

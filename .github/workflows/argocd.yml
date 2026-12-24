@@ -19,6 +19,7 @@ on:
       - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
       - "scripts/nats-e2e.sh"
+      - "scripts/observability-e2e.sh"
       - "deploy/kind/cluster-3-zones.yaml"
       - "services/orders/internal/events/**"
       - "services/inventory/src/inventory/events.py"
@@ -33,6 +34,7 @@ on:
       - "scripts/argocd-cluster-add.sh"
       - "scripts/platform-render.sh"
       - "scripts/nats-e2e.sh"
+      - "scripts/observability-e2e.sh"
       - "deploy/kind/cluster-3-zones.yaml"
       - "services/orders/internal/events/**"
       - "services/inventory/src/inventory/events.py"
@@ -81,6 +83,7 @@ jobs:
             test "$(yq '.name' "$f")" = "$dir"
             yq -e '.namespace and .chart.repoURL and .chart.name and (.manifests | type == "!!bool")' "$f" >/dev/null
             yq -e '(.clusterManifests // false) | type == "!!bool"' "$f" >/dev/null
+            yq -e '(.commonManifests // false) | type == "!!bool"' "$f" >/dev/null
             version=$(yq '.chart.version' "$f")
             [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error file=$f::unpinned chart version '$version'"; exit 1; }
           done
@@ -363,7 +366,7 @@ jobs:
     name: platform add-ons on kind
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -652,6 +655,8 @@ jobs:
           done
           test "$count" -eq 0
           test "$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)" -eq "$local_apps"
+      - name: Telemetry reaches Tempo, Prometheus and Loki; SLO rules and dashboards are loaded
+        run: ./scripts/observability-e2e.sh
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -662,3 +667,5 @@ jobs:
           kubectl -n argocd logs deploy/argocd-applicationset-controller --tail=100 || true
           kubectl -n argocd logs statefulset/argocd-application-controller --tail=100 || true
           kubectl get pods -A -o wide || true
+          kubectl -n observability logs deploy/otel-gateway --tail=100 || true
+          kubectl -n observability logs daemonset/otel-agent-agent --tail=50 || true

@@ -3,3 +3,7 @@ podDisruptionBudget:
   enabled: false
 env:
   INVENTORY_LOG_LEVEL: debug
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: dev

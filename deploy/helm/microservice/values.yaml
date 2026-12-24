@@ -112,6 +112,16 @@ topologySpread:
   enabled: true
   maxSkew: 1
 
+# Export OpenTelemetry (traces, métriques, logs) vers le collector agent du nœud.
+# Active les variables OTEL_* standard et ouvre la sortie réseau vers le collector.
+telemetry:
+  enabled: false
+  endpoint: http://otel-agent.observability.svc.cluster.local:4318
+  collectorNamespace: observability
+  collectorPort: 4318
+  # Attributs de ressource ajoutés (OTEL_RESOURCE_ATTRIBUTES), ex. {deployment.environment.name: dev}.
+  resourceAttributes: {}
+
 networkPolicy:
   enabled: false
   # Sources autorisées en entrée (podSelector / namespaceSelector au format NetworkPolicyPeer).

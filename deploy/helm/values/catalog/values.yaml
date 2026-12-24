@@ -1,6 +1,8 @@
 nameOverride: catalog
 image:
   repository: ghcr.io/meriem52/shopflow-catalog
+telemetry:
+  enabled: true
 networkPolicy:
   enabled: true
   ingressFrom:

@@ -1,0 +1,5 @@
+tempo:
+  retention: 168h
+persistence:
+  storageClassName: shopflow-data
+  size: 50Gi

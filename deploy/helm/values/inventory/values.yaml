@@ -21,6 +21,8 @@ resources:
   limits:
     memory: 384Mi
     ephemeral-storage: 256Mi
+telemetry:
+  enabled: true
 networkPolicy:
   enabled: true
   ingressFrom:

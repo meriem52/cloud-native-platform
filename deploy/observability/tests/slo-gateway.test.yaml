@@ -1,0 +1,72 @@
+# Tests unitaires des alertes (promtool test rules) : les règles testées sont extraites des
+# PrometheusRule générées par Sloth et de observability-pipeline-alerts.yaml (voir la CI).
+rule_files:
+  - ../../../build/rules/slo-gateway.yaml
+  - ../../../build/rules/observability-pipeline-alerts.yaml
+evaluation_interval: 1m
+tests:
+  # 20 % de 5xx pendant une heure : brûle le budget (0,1 %) 200 fois trop vite → page.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="shopflow/gateway",http_response_status_code="200"}'
+        values: "0+800x120"
+      - series: 'http_server_request_duration_seconds_count{job="shopflow/gateway",http_response_status_code="503"}'
+        values: "0+200x120"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: GatewayAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: availability
+              owner: platform
+              tier: "1"
+              sloth_id: gateway-requests-availability
+              sloth_service: gateway
+              sloth_severity: page
+              sloth_slo: requests-availability
+            exp_annotations:
+              summary: "gateway : le budget d'erreur de disponibilité brûle trop vite"
+              title: (page) gateway requests-availability SLO error budget burn rate is too fast.
+              runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/slo-availability.md
+          # La fenêtre lente (ticket) se déclenche aussi ; l'inhibition Alertmanager la masque.
+          - exp_labels:
+              severity: warning
+              category: availability
+              owner: platform
+              tier: "1"
+              sloth_id: gateway-requests-availability
+              sloth_service: gateway
+              sloth_severity: ticket
+              sloth_slo: requests-availability
+            exp_annotations:
+              summary: "gateway : le budget d'erreur de disponibilité brûle trop vite"
+              title: (ticket) gateway requests-availability SLO error budget burn rate is too fast.
+              runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/slo-availability.md
+  # Trafic sain : aucune alerte de disponibilité.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="shopflow/gateway",http_response_status_code="200"}'
+        values: "0+1000x120"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: GatewayAvailabilityBudgetBurn
+        exp_alerts: []
+  # Collector absent pendant plus de 5 minutes : page.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="otel-gateway",pod="otel-gateway-0"}'
+        values: "1 1 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: OtelCollectorDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: telemetry
+              job: otel-gateway
+              pod: otel-gateway-0
+            exp_annotations:
+              summary: "Collector otel-gateway injoignable (otel-gateway-0)"
+              description: Les traces, métriques et logs des services de ce nœud ne sont plus collectés.
+              runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/telemetry-pipeline.md

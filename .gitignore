@@ -37,3 +37,4 @@ deploy/helm/**/charts/*.tgz
 !.env.example
 .coverage
 .terraform-plugin-cache/
+/build/

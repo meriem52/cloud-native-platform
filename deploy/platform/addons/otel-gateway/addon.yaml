@@ -1,0 +1,8 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+name: otel-gateway
+namespace: observability
+manifests: false
+chart:
+  repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+  name: opentelemetry-collector
+  version: 0.185.0

@@ -1,0 +1,175 @@
+# Noms courts et stables (kps-prometheus, kps-alertmanager, kps-grafana) : référencés par le
+# collector gateway, Tempo et les datasources Grafana.
+fullnameOverride: kps
+crds:
+  enabled: true
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    retentionSize: 8GB
+    # Les métriques applicatives arrivent en OTLP depuis le collector gateway (pas de scrape des pods).
+    enableOTLPReceiver: true
+    # Tempo (metrics-generator) écrit les métriques de service graph par remote write.
+    enableRemoteWriteReceiver: true
+    enableFeatures:
+      - exemplar-storage
+    exemplars:
+      maxSize: 100000
+    otlp:
+      # Attributs de ressource conservés comme labels (en plus de job = service.namespace/service.name).
+      promoteResourceAttributes:
+        - service.name
+        - service.namespace
+        - service.version
+        - deployment.environment.name
+        - k8s.namespace.name
+        - k8s.pod.name
+        - k8s.node.name
+    # Toutes les règles, ServiceMonitors et PodMonitors du cluster, sans label de release imposé.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+      limits: {memory: 2Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 128Mi}
+  # Routage (J37) : une page pour les budgets d'erreur brûlés vite, un ticket pour le reste.
+  # Les receivers n'ont pas d'intégration ici : l'URL du canal d'astreinte (PagerDuty, Slack…)
+  # est un secret, à fournir par une AlertmanagerConfig alimentée par External Secrets.
+  # Vérifié en CI : amtool check-config et amtool config routes test.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: default
+      group_by: [alertname, namespace, sloth_service, sloth_slo]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+        - receiver: "null"
+          matchers: ['alertname = "InfoInhibitor"']
+        - receiver: oncall-page
+          matchers: ['severity = "critical"']
+          repeat_interval: 1h
+          continue: false
+        - receiver: team-tickets
+          matchers: ['severity = "warning"']
+          repeat_interval: 12h
+    inhibit_rules:
+      # Une page sur un SLO rend inutile le ticket du même SLO.
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [namespace, sloth_service, sloth_slo]
+      - source_matchers: ['alertname = "InfoInhibitor"']
+        target_matchers: ['severity = "info"']
+        equal: [namespace]
+    receivers:
+      - name: "null"
+      - name: default
+      - name: oncall-page
+      - name: team-tickets
+    templates:
+      - /etc/alertmanager/config/*.tmpl
+
+grafana:
+  fullnameOverride: kps-grafana
+  defaultDashboardsTimezone: browser
+  # Mot de passe admin aléatoire, stocké dans le Secret kps-grafana (jamais dans Git).
+  adminUser: admin
+  persistence:
+    enabled: false
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+    datasources:
+      enabled: true
+      defaultDatasourceEnabled: true
+      uid: prometheus
+      # Exemplars des histogrammes → trace correspondante dans Tempo.
+      exemplarTraceIdDestinations:
+        datasourceUid: tempo
+        traceIdLabelName: trace_id
+        urlDisplayLabel: Voir la trace
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        # Trace → logs du même trace_id dans Loki, trace → métriques RED du service.
+        tracesToLogsV2:
+          datasourceUid: loki
+          filterByTraceID: true
+          spanStartTimeShift: "-5m"
+          spanEndTimeShift: "5m"
+          customQuery: true
+          query: '{k8s_namespace_name="$${__span.tags["k8s.namespace.name"]}"} |= "$${__trace.traceId}"'
+        tracesToMetrics:
+          datasourceUid: prometheus
+          tags:
+            - {key: service.name, value: service_name}
+          queries:
+            - name: Taux de requêtes
+              query: 'sum(rate(http_server_request_duration_seconds_count{$$__tags}[5m]))'
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true
+        lokiSearch:
+          datasourceUid: loki
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        # Logs → trace : chaque ligne JSON des services porte trace_id.
+        derivedFields:
+          - name: trace_id
+            matcherType: regex
+            matcherRegex: '"trace_id":"([0-9a-f]{32})"'
+            datasourceUid: tempo
+            url: "$${__value.raw}"
+            urlDisplayLabel: Voir la trace
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 64Mi}
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}

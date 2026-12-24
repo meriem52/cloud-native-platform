@@ -1,0 +1,82 @@
+name: Observability
+
+on:
+  pull_request:
+    paths:
+      - "deploy/observability/**"
+      - "deploy/platform/addons/kube-prometheus-stack/**"
+      - "deploy/platform/addons/otel-*/**"
+      - "tools/observability/**"
+      - "scripts/observability-*.sh"
+      - ".github/workflows/observability.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/observability/**"
+      - "deploy/platform/addons/kube-prometheus-stack/**"
+      - "deploy/platform/addons/otel-*/**"
+      - "tools/observability/**"
+      - "scripts/observability-*.sh"
+      - ".github/workflows/observability.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SLOTH_VERSION: v0.16.0
+  PROMETHEUS_VERSION: 3.17.0
+  ALERTMANAGER_VERSION: 0.35.1
+  OTELCOL_VERSION: 0.167.0
+
+jobs:
+  rules:
+    name: SLO, alert rules and dashboards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install sloth, promtool and amtool
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLo sloth "https://github.com/slok/sloth/releases/download/${SLOTH_VERSION}/sloth-linux-amd64"
+          prom="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
+          am="alertmanager-${ALERTMANAGER_VERSION}.linux-amd64"
+          curl -sSfL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/${prom}.tar.gz" \
+            | tar -xz --strip-components=1 "${prom}/promtool"
+          curl -sSfL "https://github.com/prometheus/alertmanager/releases/download/v${ALERTMANAGER_VERSION}/${am}.tar.gz" \
+            | tar -xz --strip-components=1 "${am}/amtool"
+          sudo install -m 0755 sloth promtool amtool /usr/local/bin/
+      - name: SLO specs are valid
+        run: sloth validate --input deploy/observability/slos/
+      - name: Generated artefacts, rule tests and Alertmanager routing
+        run: ./scripts/observability-check.sh
+
+  collectors:
+    name: collector configurations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.19.0
+      - name: Render and validate otel-agent and otel-gateway with otelcol-contrib
+        run: |
+          helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+          for addon in otel-agent otel-gateway; do
+            version=$(yq '.chart.version' "deploy/platform/addons/${addon}/addon.yaml")
+            helm template "$addon" open-telemetry/opentelemetry-collector --version "$version" -n observability \
+              --kube-version 1.33.0 -f "deploy/platform/addons/${addon}/values.yaml" \
+              | yq 'select(.kind == "ConfigMap") | .data.relay' >"$RUNNER_TEMP/${addon}.yaml"
+            docker run --rm -e MY_POD_IP=127.0.0.1 -e CLUSTER_NAME=ci -e K8S_NODE_NAME=ci \
+              -v "$RUNNER_TEMP/${addon}.yaml:/conf.yaml:ro" \
+              "otel/opentelemetry-collector-contrib:${OTELCOL_VERSION}" validate --config=/conf.yaml
+            echo "ok: ${addon}"
+          done
