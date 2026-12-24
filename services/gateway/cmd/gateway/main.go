@@ -16,6 +16,7 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/gateway/internal/config"
 	"github.com/meriem52/cloud-native-platform/services/gateway/internal/proxy"
 	"github.com/meriem52/cloud-native-platform/services/gateway/internal/ratelimit"
+	"github.com/meriem52/cloud-native-platform/services/gateway/internal/telemetry"
 )
 
 // version is injected at build time with -ldflags "-X main.version=...".
@@ -33,7 +34,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "gateway", "version", version)
+	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, nil))).With("service", "gateway", "version", version)
+
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), "gateway", version)
+	if err != nil {
+		return fmt.Errorf("init telemetry: %w", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+	logger.Info("telemetry", "otlp_export", telemetry.Enabled())
 
 	transport := &http.Transport{
 		Proxy:                 nil,
@@ -61,8 +69,10 @@ func run() error {
 	}()
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           limiter.Middleware(proxy.New(cfg.Routes, cfg.UpstreamTimeout, transport, logger)),
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		// Outermost: rejected (429) requests are traced and measured too.
+		Handler: telemetry.Middleware("gateway",
+			limiter.Middleware(proxy.New(cfg.Routes, cfg.UpstreamTimeout, telemetry.Transport(transport), logger))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      cfg.UpstreamTimeout + 5*time.Second,

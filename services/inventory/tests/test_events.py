@@ -59,7 +59,7 @@ async def test_reserves_and_acks(store: InventoryStore) -> None:
     assert store.get("A").available == 2
     subject, payload, headers = pub.sent[0]
     assert subject == SUBJECT_RESERVED and payload["lines"] == {"A": 3}
-    assert headers == {"Nats-Msg-Id": f"{SUBJECT_RESERVED}:o1"}
+    assert headers is not None and headers["Nats-Msg-Id"] == f"{SUBJECT_RESERVED}:o1"
 
 
 async def test_redelivery_is_idempotent(store: InventoryStore) -> None:

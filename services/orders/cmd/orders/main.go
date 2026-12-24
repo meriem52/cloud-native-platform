@@ -20,6 +20,7 @@ import (
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/httpapi"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/order"
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/postgres"
+	"github.com/meriem52/cloud-native-platform/services/orders/internal/telemetry"
 )
 
 // version is injected at build time with -ldflags "-X main.version=...".
@@ -37,8 +38,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).
+	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))).
 		With("service", "orders", "version", version)
+
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), "orders", version)
+	if err != nil {
+		return fmt.Errorf("init telemetry: %w", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+	logger.Info("telemetry", "otlp_export", telemetry.Enabled())
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -106,7 +114,7 @@ func run() error {
 	api := httpapi.New(repo, logger, opts...)
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           api.Handler(),
+		Handler:           telemetry.Middleware("orders", api.Handler()),
 		ReadTimeout:       cfg.ReadTimeout,
 		ReadHeaderTimeout: cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

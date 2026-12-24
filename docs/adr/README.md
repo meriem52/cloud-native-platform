@@ -17,3 +17,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0010](0010-clusters-eks-dans-argocd.md) | Clusters EKS dans Argo CD : rôle IAM, Access Entry et découverte par labels | accepté |
 | [0011](0011-noeuds-applicatifs-avec-karpenter.md) | Nœuds applicatifs sur EKS : Karpenter géré par Argo CD | accepté |
 | [0012](0012-nats-jetstream-sur-eks.md) | NATS JetStream sur EKS : trois serveurs, volumes EBS et stream répliqué | accepté |
+| [0013](0013-opentelemetry.md) | OpenTelemetry comme seul standard de télémétrie applicative | accepté |

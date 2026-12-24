@@ -6,14 +6,20 @@ import uvicorn
 
 from inventory.api import create_app
 from inventory.config import Settings
+from inventory.telemetry import TraceContextFilter
 
 
 def main() -> None:
     settings = Settings()
     logging.basicConfig(
         level=settings.log_level.upper(),
-        format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}',
+        format=(
+            '{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s",'
+            '"trace_id":"%(trace_id)s","span_id":"%(span_id)s","msg":"%(message)s"}'
+        ),
     )
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(TraceContextFilter())
     uvicorn.run(
         create_app(settings),
         host="0.0.0.0",  # noqa: S104 - container workload, bound behind a Service

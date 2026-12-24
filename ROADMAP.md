@@ -68,7 +68,7 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 ## P6 — Observabilité
 
-- [ ] J31 — Instrumentation OpenTelemetry des services (traces, métriques, logs corrélés)
+- [x] J31 — Instrumentation OpenTelemetry des services (traces, métriques, logs corrélés)
 - [ ] J32 — OpenTelemetry Collector (agent DaemonSet + gateway), pipelines et sampling tail-based
 - [ ] J33 — kube-prometheus-stack : Prometheus, Alertmanager, ServiceMonitors des services
 - [ ] J34 — Grafana : dashboards as code (RED par service, USE par nœud), provisioning GitOps

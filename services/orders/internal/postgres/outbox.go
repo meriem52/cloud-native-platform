@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/meriem52/cloud-native-platform/services/orders/internal/events"
 )
 
 // RawPublisher publishes an already-encoded event with a de-duplication ID.
@@ -39,7 +41,7 @@ func (r *Relay) RunOnce(ctx context.Context) (int, error) {
 	published := 0
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, subject, msg_id, payload FROM outbox
+			SELECT id, subject, msg_id, payload, trace_context FROM outbox
 			WHERE published_at IS NULL
 			ORDER BY id
 			LIMIT $1
@@ -51,11 +53,12 @@ func (r *Relay) RunOnce(ctx context.Context) (int, error) {
 			id             int64
 			subject, msgID string
 			payload        []byte
+			traceContext   map[string]string
 		}
 		var batch []row
 		for rows.Next() {
 			var rw row
-			if err := rows.Scan(&rw.id, &rw.subject, &rw.msgID, &rw.payload); err != nil {
+			if err := rows.Scan(&rw.id, &rw.subject, &rw.msgID, &rw.payload, &rw.traceContext); err != nil {
 				rows.Close()
 				return fmt.Errorf("scan outbox row: %w", err)
 			}
@@ -66,7 +69,7 @@ func (r *Relay) RunOnce(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, rw := range batch {
-			if err := r.publisher.PublishRaw(ctx, rw.subject, rw.msgID, rw.payload); err != nil {
+			if err := r.publisher.PublishRaw(events.ContextFromCarrier(ctx, rw.traceContext), rw.subject, rw.msgID, rw.payload); err != nil {
 				// Keep order: stop at the first failure, retry this row on the next tick.
 				_, _ = tx.Exec(ctx, `UPDATE outbox SET attempts = attempts + 1 WHERE id = $1`, rw.id)
 				r.logger.WarnContext(ctx, "outbox publish failed", "outbox_id", rw.id, "subject", rw.subject, "error", err)

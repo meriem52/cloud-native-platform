@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/meriem52/cloud-native-platform/services/orders/internal/order"
 )
@@ -32,6 +34,18 @@ const (
 	Nak                // transient failure, redeliver later
 	Term               // poison message, never redeliver
 )
+
+// String returns the disposition name (metric attribute).
+func (a Action) String() string {
+	switch a {
+	case Ack:
+		return "ack"
+	case Nak:
+		return "nak"
+	default:
+		return "term"
+	}
+}
 
 // HandleInventoryResult maps an inventory result event to an order status change.
 func HandleInventoryResult(ctx context.Context, updater StatusUpdater, subject string, data []byte) (Action, error) {
@@ -73,8 +87,14 @@ func ConsumeInventoryResults(ctx context.Context, js jetstream.JetStream, update
 	if err != nil {
 		return fmt.Errorf("create consumer %s: %w", inventoryResultsDurable, err)
 	}
+	outcomes := sagaOutcomes()
 	cc, err := cons.Consume(func(msg jetstream.Msg) {
-		action, err := HandleInventoryResult(ctx, updater, msg.Subject(), msg.Data())
+		msgCtx, span := startProcess(ctx, msg.Subject(), msg.Headers())
+		action, err := HandleInventoryResult(msgCtx, updater, msg.Subject(), msg.Data())
+		outcomes.Add(msgCtx, 1, metric.WithAttributes(
+			attribute.String("messaging.destination.name", msg.Subject()), attribute.String("disposition", action.String())))
+		endSpan(span, err)
+		ctx := msgCtx // logs below carry the message trace
 		switch action {
 		case Ack:
 			_ = msg.Ack()

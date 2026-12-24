@@ -117,10 +117,12 @@ func Connect(ctx context.Context, url string, replicas int) (*JetStreamPublisher
 }
 
 // PublishRaw publishes an encoded event with the given de-duplication ID (outbox relay).
-func (p *JetStreamPublisher) PublishRaw(ctx context.Context, subject, msgID string, payload []byte) error {
+func (p *JetStreamPublisher) PublishRaw(ctx context.Context, subject, msgID string, payload []byte) (err error) {
 	msg := nats.NewMsg(subject)
 	msg.Data = payload
 	msg.Header.Set("Content-Type", "application/json")
+	ctx, span := startPublish(ctx, msg)
+	defer func() { endSpan(span, err) }()
 	if _, err := p.js.PublishMsg(ctx, msg, jetstream.WithMsgID(msgID)); err != nil {
 		return fmt.Errorf("publish %s: %w", subject, err)
 	}
@@ -132,7 +134,7 @@ func (p *JetStreamPublisher) JetStream() jetstream.JetStream { return p.js }
 
 // PublishOrderCreated publishes the event and waits for the JetStream ack.
 // The order ID is used as Nats-Msg-Id so that retries are de-duplicated by the server.
-func (p *JetStreamPublisher) PublishOrderCreated(ctx context.Context, o order.Order) error {
+func (p *JetStreamPublisher) PublishOrderCreated(ctx context.Context, o order.Order) (err error) {
 	payload, err := json.Marshal(NewOrderCreated(o))
 	if err != nil {
 		return fmt.Errorf("encode event: %w", err)
@@ -141,6 +143,8 @@ func (p *JetStreamPublisher) PublishOrderCreated(ctx context.Context, o order.Or
 	msg.Data = payload
 	msg.Header.Set("Content-Type", "application/json")
 	msg.Header.Set("Ce-Type", TypeOrderCreated)
+	ctx, span := startPublish(ctx, msg)
+	defer func() { endSpan(span, err) }()
 	if _, err := p.js.PublishMsg(ctx, msg, jetstream.WithMsgID(o.ID)); err != nil {
 		return fmt.Errorf("publish %s: %w", SubjectOrderCreated, err)
 	}
