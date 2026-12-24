@@ -1,0 +1,12 @@
+# Numéro de la pull request (posé par l'ApplicationSet shopflow-previews).
+number: 0
+# Plafond de l'environnement : une preview ne peut pas affamer le cluster.
+quota:
+  requests.cpu: "2"
+  requests.memory: 4Gi
+  limits.memory: 8Gi
+  pods: "30"
+  services.loadbalancers: "0"
+images:
+  postgres: postgres:17-alpine
+  nats: nats:2.15.4-alpine

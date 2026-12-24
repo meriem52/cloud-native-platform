@@ -17,3 +17,7 @@ externalSecrets:
   secrets:
     orders-database:
       remoteKey: shopflow-prod-orders/connection
+
+# Canary piloté par l'analyse Prometheus (ADR 0018).
+rollout:
+  enabled: true

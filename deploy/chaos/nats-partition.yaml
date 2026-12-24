@@ -1,0 +1,22 @@
+# Expérience 3 : inventory coupé de NATS pendant 3 minutes (partition réseau).
+# Hypothèse : les commandes restent acceptées (outbox côté orders), le retard du consommateur
+# inventory-order-created monte (KEDA ajoute des réplicas au retour) puis se résorbe sans perte ;
+# /readyz d'inventory passe en échec pendant la coupure, ce qui le retire du Service.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: nats-partition-inventory
+  namespace: shopflow-dev
+  labels:
+    shopflow.io/experiment: nats-partition-inventory
+spec:
+  action: partition
+  mode: all
+  selector:
+    namespaces: [shopflow-dev]
+    labelSelectors:
+      app.kubernetes.io/name: inventory
+  direction: to
+  externalTargets:
+    - nats.shopflow-data.svc.cluster.local
+  duration: 3m

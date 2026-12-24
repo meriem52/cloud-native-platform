@@ -1,0 +1,30 @@
+# Un canary annulé par l'analyse laisse le Rollout « Degraded » sur l'ancienne version : le trafic est
+# sauf, mais la livraison est bloquée jusqu'à correction (docs/runbooks/canary.md).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: argo-rollouts-shopflow
+  namespace: argo-rollouts
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: argo-rollouts-shopflow
+      rules:
+        - alert: ShopflowCanaryAborted
+          expr: max by (namespace, name) (rollout_info{phase="Degraded"}) == 1
+          for: 1m
+          labels:
+            severity: warning
+            category: delivery
+          annotations:
+            summary: "Canary de {{ $labels.namespace }}/{{ $labels.name }} annulé : la version stable sert tout le trafic"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/canary.md
+        - alert: ShopflowAnalysisRunError
+          expr: sum by (namespace, name) (increase(analysis_run_metric_phase{phase="Error"}[10m])) > 0
+          labels:
+            severity: warning
+            category: delivery
+          annotations:
+            summary: "Analyse canary {{ $labels.namespace }}/{{ $labels.name }} en erreur (Prometheus injoignable ?)"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/canary.md

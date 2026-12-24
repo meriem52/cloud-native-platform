@@ -22,3 +22,8 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0015](0015-chaine-d-approvisionnement.md) | Chaîne d'approvisionnement logicielle : scans, SBOM, signatures et provenance | accepté |
 | [0016](0016-politiques-d-admission-kyverno.md) | Politiques d'admission avec Kyverno (CEL) et règles conftest sur Terraform | accepté |
 | [0017](0017-securite-a-l-execution.md) | Sécurité à l'exécution : secrets, réseau zero trust, Pod Security et détection | accepté |
+| [0018](0018-livraison-progressive-argo-rollouts.md) | Livraison progressive : canary Argo Rollouts piloté par Prometheus | accepté |
+| [0019](0019-autoscaling-evenementiel-keda.md) | Autoscaling sur événements (KEDA) et consolidation Karpenter | accepté |
+| [0020](0020-chaos-engineering.md) | Chaos engineering avec Chaos Mesh | accepté |
+| [0021](0021-sauvegarde-et-reprise-velero.md) | Sauvegarde et reprise avec Velero (RPO et RTO) | accepté |
+| [0022](0022-environnements-de-preview.md) | Environnements de preview par pull request | accepté |

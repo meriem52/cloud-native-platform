@@ -1,0 +1,9 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files). Propre au profil aws : sauvegardes
+# dans S3 et instantanés EBS (module backup de infra/terraform/envs/dev), ADR 0021.
+name: velero
+namespace: velero
+manifests: false
+chart:
+  repoURL: https://vmware-tanzu.github.io/helm-charts
+  name: velero
+  version: 12.2.6

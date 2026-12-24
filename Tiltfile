@@ -71,6 +71,9 @@ for svc in SERVICES:
             'env.OTEL_SDK_DISABLED=true',
             # Secret orders-database créé ci-dessus : pas d'External Secrets Operator dans la boucle locale.
             'externalSecrets.enabled=false',
+            # Ni KEDA ni Argo Rollouts dans la boucle locale : Deployment et réplica fixe.
+            'keda.enabled=false',
+            'rollout.enabled=false',
         ],
     ))
 

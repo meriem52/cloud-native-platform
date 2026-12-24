@@ -2,6 +2,7 @@ extends: default
 
 ignore: |
   deploy/helm/**/templates/
+  deploy/previews/chart/templates/
   # Générés par scripts/observability-generate.sh, vérifiés en CI (promtool, dérive).
   deploy/platform/addons/kube-prometheus-stack/manifests/common/slo-*.yaml
   deploy/platform/addons/kube-prometheus-stack/manifests/common/dashboard-*.yaml

@@ -51,5 +51,11 @@ spec:
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 5m
+    # Consolidation (J51) : un nœud à la fois, et aucune consolidation pour sous-utilisation aux heures
+    # ouvrées (Europe/Paris = UTC+1) ; les nœuds vides ou dérivés restent remplacés à toute heure.
     budgets:
       - nodes: "1"
+      - nodes: "0"
+        reasons: [Underutilized]
+        schedule: "0 8 * * mon-fri"
+        duration: 10h

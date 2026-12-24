@@ -58,3 +58,24 @@ Attributs de ressource OpenTelemetry : identifiant d'instance (nom du pod) puis 
 {{- end -}}
 {{- join "," $attrs -}}
 {{- end }}
+
+{{/*
+Charge mise à l'échelle par le HPA ou KEDA : le Rollout quand le déploiement progressif est actif.
+*/}}
+{{- define "microservice.scaleTarget" -}}
+{{- if .Values.rollout.enabled -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+{{- else -}}
+apiVersion: apps/v1
+kind: Deployment
+{{- end }}
+name: {{ include "microservice.fullname" . }}
+{{- end }}
+
+{{/*
+Job Prometheus des métriques OTel du service (service.namespace/service.name).
+*/}}
+{{- define "microservice.metricsJob" -}}
+{{- .Values.rollout.analysis.job | default (printf "shopflow/%s" (include "microservice.name" .)) -}}
+{{- end }}

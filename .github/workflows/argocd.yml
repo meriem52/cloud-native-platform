@@ -7,6 +7,7 @@ name: Argo CD
 # validé hors cluster (job aws-profile) : aucun compte AWS n'est nécessaire. Sur kind, un cluster EKS
 # fictif est enregistré dans Argo CD : ses Applications sont générées mais ne peuvent rien déployer,
 # et la redirection HTTP vers HTTPS du Gateway aws est testée avec un certificat de l'AC locale.
+# Argo Rollouts, KEDA et Chaos Mesh sont exercés sur kind à partir des objets du chart (delivery-e2e.sh).
 # L'add-on nats tourne sur un cluster kind à trois zones avec orders et inventory (job nats).
 
 on:
@@ -20,6 +21,11 @@ on:
       - "scripts/platform-render.sh"
       - "scripts/nats-e2e.sh"
       - "scripts/observability-e2e.sh"
+      - "scripts/delivery-e2e.sh"
+      - "deploy/previews/**"
+      - "deploy/chaos/**"
+      - "deploy/helm/microservice/templates/rollout.yaml"
+      - "deploy/helm/microservice/templates/scaledobject.yaml"
       - "deploy/kind/cluster-3-zones.yaml"
       - "services/orders/internal/events/**"
       - "services/inventory/src/inventory/events.py"
@@ -35,6 +41,11 @@ on:
       - "scripts/platform-render.sh"
       - "scripts/nats-e2e.sh"
       - "scripts/observability-e2e.sh"
+      - "scripts/delivery-e2e.sh"
+      - "deploy/previews/**"
+      - "deploy/chaos/**"
+      - "deploy/helm/microservice/templates/rollout.yaml"
+      - "deploy/helm/microservice/templates/scaledobject.yaml"
       - "deploy/kind/cluster-3-zones.yaml"
       - "services/orders/internal/events/**"
       - "services/inventory/src/inventory/events.py"
@@ -323,6 +334,8 @@ jobs:
         with:
           version: v3.19.0
       - name: Install Argo CD and the root Application
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/argocd-up.sh
       - name: Root Application is Synced and Healthy
         run: |
@@ -330,7 +343,7 @@ jobs:
             --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
           kubectl -n argocd wait application/shopflow-root \
             --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
-          kubectl -n argocd get appproject shopflow
+          kubectl -n argocd get appproject shopflow previews
       - name: ApplicationSet generates one Application per environment and service
         run: |
           services=$(find deploy/helm/values -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -353,6 +366,22 @@ jobs:
           test "$(get catalog-dev '{.spec.source.helm.valuesObject.smokeTest.enabled}')" = "true"
           test "$(get catalog-prod '{.spec.source.helm.valuesObject.smokeTest.enabled}')" = "false"
           test "$(get catalog-dev '{.spec.destination.namespace}')" = "shopflow-dev"
+          # Chaos Mesh : dev ouvert aux expériences, prod jamais (ADR 0020).
+          test "$(get catalog-dev '{.spec.syncPolicy.managedNamespaceMetadata.annotations.chaos-mesh\.org/inject}')" = "enabled"
+          test "$(get catalog-prod '{.spec.syncPolicy.managedNamespaceMetadata.annotations.chaos-mesh\.org/inject}')" = "disabled"
+      - name: Preview ApplicationSet reads pull requests without error
+        run: |
+          for _ in $(seq 1 24); do
+            status=$(kubectl -n argocd get applicationset shopflow-previews \
+              -o jsonpath='{.status.conditions[?(@.type=="ErrorOccurred")].status}')
+            [ "$status" = "False" ] && break
+            sleep 5
+          done
+          kubectl -n argocd get applicationset shopflow-previews -o jsonpath='{.status.conditions}'; echo
+          test "$status" = "False"
+          # Une Application par (PR « preview » ouverte × composant), toutes dans shopflow-pr-<n>.
+          kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow-previews \
+            -o custom-columns=NAME:.metadata.name,NS:.spec.destination.namespace,REV:.spec.source.targetRevision
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -366,7 +395,7 @@ jobs:
     name: platform add-ons on kind
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -735,6 +764,8 @@ jobs:
           exit 1
       - name: Telemetry reaches Tempo, Prometheus and Loki; SLO rules and dashboards are loaded
         run: ./scripts/observability-e2e.sh
+      - name: Canary with analysis (Argo Rollouts), KEDA ScaledObject, Chaos Mesh pod-kill
+        run: ./scripts/delivery-e2e.sh
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -747,3 +778,5 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl -n observability logs deploy/otel-gateway --tail=100 || true
           kubectl -n observability logs daemonset/otel-agent-agent --tail=50 || true
+          kubectl get rollouts,analysisruns,scaledobjects,podchaos -A -o wide || true
+          kubectl -n argo-rollouts logs deploy/argo-rollouts --tail=100 || true

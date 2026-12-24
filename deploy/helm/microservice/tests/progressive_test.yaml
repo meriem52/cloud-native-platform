@@ -1,0 +1,105 @@
+suite: progressive delivery and event-driven autoscaling
+release:
+  name: orders
+set:
+  nameOverride: orders
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
+tests:
+  - it: renders no Rollout by default
+    templates: [rollout.yaml, scaledobject.yaml]
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: keeps the Deployment replicas without rollout or autoscaler
+    template: deployment.yaml
+    asserts:
+      - isNotNull:
+          path: spec.replicas
+  - it: wraps the Deployment in a canary Rollout with background analysis
+    template: rollout.yaml
+    set:
+      rollout.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Rollout
+        documentIndex: 0
+      - equal:
+          path: spec.workloadRef
+          value: {apiVersion: apps/v1, kind: Deployment, name: orders, scaleDown: progressively}
+        documentIndex: 0
+      - equal:
+          path: spec.strategy.canary.analysis.templates[0].templateName
+          value: orders-canary
+        documentIndex: 0
+      - equal:
+          path: spec.strategy.canary.steps[0].setWeight
+          value: 20
+        documentIndex: 0
+  - it: scopes the analysis to canary pods of the service job
+    template: rollout.yaml
+    set:
+      rollout.enabled: true
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: AnalysisTemplate
+      - matchRegex:
+          path: spec.metrics[0].provider.prometheus.query
+          pattern: 'job="shopflow/orders",k8s_pod_name=~"orders-\{\{args.canary-hash\}\}-\.\*"'
+      - matchRegex:
+          path: spec.metrics[0].successCondition
+          pattern: result\[0\] >= 0.99$
+      - matchRegex:
+          path: spec.metrics[1].successCondition
+          pattern: result\[0\] <= 0.25$
+  - it: lets Argo Rollouts own the replicas
+    template: deployment.yaml
+    set:
+      rollout.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas
+  - it: points the HPA at the Rollout
+    template: hpa.yaml
+    set:
+      rollout.enabled: true
+      autoscaling.enabled: true
+    asserts:
+      - equal:
+          path: spec.scaleTargetRef
+          value: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: orders}
+  - it: replaces the HPA with a KEDA ScaledObject on JetStream lag
+    templates: [scaledobject.yaml, hpa.yaml]
+    set:
+      autoscaling.enabled: true
+      keda.enabled: true
+      keda.natsJetStream.enabled: true
+      keda.natsJetStream.stream: ORDERS
+      keda.natsJetStream.consumer: inventory-order-created
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: scaledobject.yaml
+      - hasDocuments:
+          count: 0
+        template: hpa.yaml
+      - equal:
+          path: spec.triggers[1].metadata.consumer
+          value: inventory-order-created
+        template: scaledobject.yaml
+      - equal:
+          path: spec.scaleTargetRef.kind
+          value: Deployment
+        template: scaledobject.yaml
+  - it: requires the stream and consumer for the JetStream trigger
+    template: scaledobject.yaml
+    set:
+      keda.enabled: true
+      keda.natsJetStream.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: keda.natsJetStream.stream est requis

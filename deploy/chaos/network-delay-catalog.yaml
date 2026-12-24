@@ -1,0 +1,29 @@
+# Expérience 2 : 200 ms (± 50 ms) de latence sur le trafic gateway → catalog pendant 5 minutes.
+# Hypothèse : l'alerte de latence (GatewayLatencyBudgetBurn) se déclenche, les délais de la gateway
+# coupent avant l'épuisement des connexions et les autres routes (orders, inventory) restent saines.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-delay-catalog
+  namespace: shopflow-dev
+  labels:
+    shopflow.io/experiment: network-delay-catalog
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces: [shopflow-dev]
+    labelSelectors:
+      app.kubernetes.io/name: catalog
+  direction: from
+  target:
+    mode: all
+    selector:
+      namespaces: [shopflow-dev]
+      labelSelectors:
+        app.kubernetes.io/name: gateway
+  delay:
+    latency: 200ms
+    jitter: 50ms
+    correlation: "25"
+  duration: 5m

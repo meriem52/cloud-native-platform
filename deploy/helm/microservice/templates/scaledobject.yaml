@@ -1,0 +1,39 @@
+{{- if .Values.keda.enabled }}
+# KEDA (ADR 0019) : CPU et retard du consommateur JetStream ; KEDA gère lui-même le HPA sous-jacent.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "microservice.fullname" . }}
+  labels:
+    {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    {{- include "microservice.scaleTarget" . | nindent 4 }}
+  minReplicaCount: {{ .Values.keda.minReplicas }}
+  maxReplicaCount: {{ .Values.keda.maxReplicas }}
+  pollingInterval: 15
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ .Values.keda.cpuUtilization | quote }}
+    {{- with .Values.keda.natsJetStream }}
+    {{- if .enabled }}
+    - type: nats-jetstream
+      metadata:
+        natsServerMonitoringEndpoint: {{ .monitoringEndpoint | quote }}
+        account: {{ .account | quote }}
+        stream: {{ required "keda.natsJetStream.stream est requis" .stream | quote }}
+        consumer: {{ required "keda.natsJetStream.consumer est requis" .consumer | quote }}
+        lagThreshold: {{ .lagThreshold | quote }}
+        # Un consommateur à l'arrêt avec du retard réveille le service (min 0 possible).
+        activationLagThreshold: "1"
+    {{- end }}
+    {{- end }}
+{{- end }}

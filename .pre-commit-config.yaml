@@ -6,7 +6,7 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
         args: [--allow-multiple-documents]
-        exclude: ^deploy/helm/.*/templates/
+        exclude: ^deploy/(helm/.*|previews/chart)/templates/
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=512]

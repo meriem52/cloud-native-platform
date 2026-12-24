@@ -77,3 +77,13 @@ output "argocd_cluster" {
     role_arn     = access.role_arn
   }])
 }
+
+output "velero_bucket" {
+  description = "Bucket des sauvegardes Velero (deploy/platform/clusters/aws-dev/velero.yaml)."
+  value       = module.backup.bucket_name
+}
+
+output "velero_role_arn" {
+  description = "Rôle IAM du ServiceAccount velero/velero."
+  value       = module.backup.velero_role_arn
+}

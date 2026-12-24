@@ -1,0 +1,20 @@
+# Contrôleur Argo Rollouts : deux réplicas en élection de leader, métriques pour Prometheus.
+# Pas de tableau de bord ni de notifications : l'état d'un canary se lit dans Argo CD (santé du
+# Rollout) et les échecs d'analyse remontent par l'alerte ShopflowCanaryAborted.
+controller:
+  replicas: 2
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  pdb:
+    enabled: true
+    minAvailable: 1
+dashboard:
+  enabled: false
+notifications:
+  secret:
+    create: false

@@ -11,3 +11,5 @@ runbook via l'annotation `runbook_url`.
 | [telemetry-pipeline.md](telemetry-pipeline.md) | Collectors OpenTelemetry, Tempo, Prometheus et Loki : export en échec, métriques absentes |
 | [falco.md](falco.md) | Alertes Falco des conteneurs de services : qualifier, contenir, faux positifs |
 | [jenkins.md](jenkins.md) | Jenkins sur Kubernetes : droits, secrets External Secrets, agents, sauvegarde |
+| [canary.md](canary.md) | Canary Argo Rollouts annulé ou analyse en erreur : qualifier, relancer, promouvoir |
+| [velero.md](velero.md) | Sauvegardes Velero : état, restauration d'un namespace, de `JENKINS_HOME`, reconstruction |

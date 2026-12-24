@@ -1,0 +1,10 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# KEDA : mise à l'échelle sur événements (retard des consommateurs JetStream), ADR 0019.
+name: keda
+namespace: keda
+manifests: false
+commonManifests: true
+chart:
+  repoURL: https://kedacore.github.io/charts
+  name: keda
+  version: 2.21.2

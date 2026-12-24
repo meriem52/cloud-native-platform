@@ -22,10 +22,10 @@ spec:
               elements:
                 - name: local
                   server: https://kubernetes.default.svc
-                  values: {env: dev, target: dev, autoSync: "true"}
+                  values: {env: dev, target: dev, autoSync: "true", chaos: enabled}
                 - name: local
                   server: https://kubernetes.default.svc
-                  values: {env: prod, target: prod, autoSync: "false"}
+                  values: {env: prod, target: prod, autoSync: "false", chaos: disabled}
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git
               revision: HEAD
@@ -45,6 +45,7 @@ spec:
                 env: '{{ index .metadata.labels "shopflow.io/env" }}'
                 target: "{{ .name }}"
                 autoSync: '{{ eq (index .metadata.labels "shopflow.io/env") "dev" }}'
+                chaos: '{{ if eq (index .metadata.labels "shopflow.io/env") "prod" }}disabled{{ else }}enabled{{ end }}'
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git
               revision: HEAD
@@ -82,7 +83,10 @@ spec:
       syncPolicy:
         # Namespaces des services : politiques Kyverno ShopFlow et NetworkPolicy « default deny »
         # (ADR 0016, ADR 0017), Pod Security Standards « restricted » appliqués par l'API server.
+        # Chaos Mesh n'agit que sur les namespaces annotés « enabled » : jamais la prod (ADR 0020).
         managedNamespaceMetadata:
+          annotations:
+            chaos-mesh.org/inject: "{{ .values.chaos }}"
           labels:
             shopflow.io/workloads: "true"
             pod-security.kubernetes.io/enforce: restricted

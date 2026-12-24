@@ -115,6 +115,44 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 0
 
+# Déploiement progressif Argo Rollouts (ADR 0018) : un Rollout reprend le gabarit de pod du
+# Deployment (workloadRef), le Deployment est réduit à zéro au fil du canary. Les étapes alternent
+# poids (part des réplicas sur la nouvelle version) et pauses ; l'analyse Prometheus tourne en
+# arrière-plan et annule le canary si le taux de succès ou la latence p95 sortent des seuils.
+rollout:
+  enabled: false
+  steps:
+    - setWeight: 20
+    - pause: {duration: 2m}
+    - setWeight: 50
+    - pause: {duration: 3m}
+    - setWeight: 80
+    - pause: {duration: 2m}
+  analysis:
+    # Service Prometheus (kube-prometheus-stack) et nom du job OTel (service.namespace/service.name).
+    prometheusAddress: http://kps-prometheus.observability.svc.cluster.local:9090
+    job: ""
+    interval: 1m
+    # Mesures consécutives en échec avant abandon, et seuils alignés sur les SLO.
+    failureLimit: 2
+    minSuccessRate: 0.99
+    maxLatencyP95Seconds: 0.25
+
+# Mise à l'échelle sur événements KEDA (ADR 0019) : remplace le HPA par un ScaledObject qui
+# combine le CPU et le retard d'un consommateur JetStream.
+keda:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  cpuUtilization: 70
+  natsJetStream:
+    enabled: false
+    monitoringEndpoint: nats.shopflow-data.svc.cluster.local:8222
+    account: "$G"
+    stream: ""
+    consumer: ""
+    lagThreshold: 50
+
 podDisruptionBudget:
   enabled: true
   maxUnavailable: 1

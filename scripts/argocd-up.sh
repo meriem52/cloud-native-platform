@@ -25,6 +25,13 @@ helm upgrade --install argocd oci://ghcr.io/argoproj/argo-helm/argo-cd \
   -f "${ROOT}/deploy/argocd/install/values.yaml" "${route[@]}" \
   --wait --timeout 10m
 
+# Jeton GitHub (lecture des PR) du générateur des previews, s'il est fourni : GITHUB_TOKEN en CI.
+# Sur EKS, le même Secret est projeté par External Secrets (docs/platform/previews.md).
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  kubectl -n argocd create secret generic github-token --from-literal=token="$GITHUB_TOKEN" \
+    --dry-run=client -o yaml | kubectl apply -f -
+fi
+
 if [[ "$ROOT_APP" == "true" ]]; then
   log "Applying the root Application (revision ${REVISION})"
   sed "s|targetRevision: HEAD|targetRevision: ${REVISION}|" "${ROOT}/deploy/argocd/root.yaml" | kubectl apply -f -

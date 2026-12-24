@@ -128,3 +128,5 @@ spec:
   selector: {app.kubernetes.io/name: nats}
   ports:
     - {name: client, port: 4222, targetPort: client}
+    # Supervision : KEDA y lit le retard des consommateurs JetStream.
+    - {name: monitor, port: 8222, targetPort: monitor}

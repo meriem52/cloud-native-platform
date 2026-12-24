@@ -86,17 +86,18 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J43 — External Secrets Operator branché sur AWS Secrets Manager
 - [x] J44 — NetworkPolicies zero-trust par défaut et Pod Security Standards `restricted`
 - [x] J45 — Détection runtime avec Falco et règles personnalisées
-- [ ] J45b — Durcissement Jenkins : RBAC (matrix auth), credentials via External Secrets, agents sans privilèges (Kaniko), sauvegarde de `JENKINS_HOME`
+- [x] J45b — Durcissement Jenkins : RBAC (matrix auth), credentials via External Secrets, agents sans privilèges
+  (BuildKit rootless), sauvegarde de `JENKINS_HOME`
 - [x] J46 — Dependabot/Renovate, OpenSSF Scorecard et durcissement des workflows (permissions minimales, actions épinglées par SHA)
 
 ## P8 — Fiabilité & delivery progressif
 
-- [ ] J47 — Argo Rollouts : déploiement canary piloté par l'analyse Prometheus
-- [ ] J48 — Tests de charge k6 en CI avec seuils liés aux SLO
-- [ ] J49 — Chaos engineering avec Chaos Mesh (pannes de pods, latence réseau) et expériences documentées
-- [ ] J50 — Sauvegarde et restauration avec Velero, plan de reprise documenté (RPO/RTO)
-- [ ] J51 — Autoscaling avancé : KEDA sur la file NATS, Karpenter consolidation
-- [ ] J52 — Environnements éphémères de preview par PR (namespace + Argo CD ApplicationSet PR generator)
+- [x] J47 — Argo Rollouts : déploiement canary piloté par l'analyse Prometheus
+- [x] J48 — Tests de charge k6 en CI avec seuils liés aux SLO
+- [x] J49 — Chaos engineering avec Chaos Mesh (pannes de pods, latence réseau) et expériences documentées
+- [x] J50 — Sauvegarde et restauration avec Velero, plan de reprise documenté (RPO/RTO)
+- [x] J51 — Autoscaling avancé : KEDA sur la file NATS, Karpenter consolidation
+- [x] J52 — Environnements éphémères de preview par PR (namespace + Argo CD ApplicationSet PR generator)
 
 ## P9 — Plateforme développeur & FinOps
 

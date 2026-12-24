@@ -24,6 +24,10 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [kyverno](addons/kyverno) | Admission : pods non root, ressources déclarées, registres autorisés, images signées ([ADR 0016](../../docs/adr/0016-politiques-d-admission-kyverno.md)) | `kyverno` | 1 réplica, signatures en `Audit` | 3 réplicas, signatures et SBOM exigés (`Deny`) |
 | [external-secrets](addons/external-secrets) | Secrets des services projetés depuis le magasin du cluster ([ADR 0017](../../docs/adr/0017-securite-a-l-execution.md)) | `external-secrets` | magasin `fake` (identifiants de dev) | AWS Secrets Manager, Pod Identity |
 | [falco](addons/falco) | Détection à l'exécution : shell, paquets, écritures dans les conteneurs de services | `falco` | sonde eBPF moderne | sonde eBPF moderne |
+| [argo-rollouts](addons/argo-rollouts) | Canary des services piloté par l'analyse Prometheus ([ADR 0018](../../docs/adr/0018-livraison-progressive-argo-rollouts.md)) | `argo-rollouts` | 1 réplica | 2 réplicas, PDB |
+| [keda](addons/keda) | Mise à l'échelle sur événements : retard des consommateurs JetStream ([ADR 0019](../../docs/adr/0019-autoscaling-evenementiel-keda.md)) | `keda` | 1 réplica | 2 réplicas, PDB |
+| [chaos-mesh](addons/chaos-mesh) | Expériences de panne dans les namespaces annotés ([ADR 0020](../../docs/adr/0020-chaos-engineering.md)) | `chaos-mesh` | démon containerd | démon containerd |
+| [velero](addons/velero) | Sauvegarde de l'état et des volumes, plan de reprise ([ADR 0021](../../docs/adr/0021-sauvegarde-et-reprise-velero.md)) | `velero` | non installé | S3 chiffré KMS, instantanés EBS, Pod Identity |
 
 ## Organisation
 
@@ -257,6 +261,12 @@ locaux à la place d'EBS) avec les vrais services `orders` et `inventory`, puis 
 stream à trois copies synchronisées, pod étranger bloqué, perte brutale du leader puis redémarrage de tous
 les serveurs sans message perdu.
 
+Le même job lance enfin [`scripts/delivery-e2e.sh`](../../scripts/delivery-e2e.sh) sur les objets rendus
+par le chart des services : un `Rollout` reprend un Deployment (`workloadRef`) et le réduit à zéro, puis
+un canary complet avec `AnalysisRun` réussie ; un `ScaledObject` KEDA crée son HPA ; un `PodChaos` tue un
+pod dans un namespace annoté et épargne un namespace non annoté ; les expériences de `deploy/chaos` sont
+acceptées par l'API.
+
 ## Limites connues
 
 - Le lancement réel d'un nœud par Karpenter n'est pas testé en CI (aucun compte AWS).
@@ -264,6 +274,9 @@ les serveurs sans message perdu.
 - NATS n'a ni authentification ni TLS : seule la NetworkPolicy protège le bus (appliquée sur `aws-dev` par
   l'agent NetworkPolicy du VPC CNI, ADR 0017).
 - En local, le `Gateway` reste en HTTP.
+- Velero n'est installé que sur EKS : sauvegarde, instantanés EBS et restauration ne sont pas testés en CI.
+- Le déclencheur JetStream de KEDA n'est pas exercé sur kind (pas de NATS dans ce job) ; il l'est par sa
+  seule configuration rendue.
 
 ## Observabilité
 

@@ -14,3 +14,7 @@ httpRoute:
 telemetry:
   resourceAttributes:
     deployment.environment.name: prod
+
+# Canary piloté par l'analyse Prometheus (ADR 0018).
+rollout:
+  enabled: true
