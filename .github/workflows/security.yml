@@ -1,0 +1,64 @@
+name: Security scans
+
+# Trivy sur le dépôt : erreurs de configuration IaC (Terraform, Helm, Kubernetes, Dockerfile),
+# dépendances vulnérables (go.sum, pyproject) et secrets. Résultats SARIF dans l'onglet Security ;
+# la PR échoue sur une erreur de configuration HIGH ou CRITICAL.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_VERSION: 0.77.0
+
+jobs:
+  trivy:
+    name: Trivy (IaC, dependencies, secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Trivy (checksum verified)
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl -sSfLO "${base}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfL "${base}/trivy_${TRIVY_VERSION}_checksums.txt" | grep " trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" | sha256sum -c -
+          tar -xzf "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy
+          sudo install -m 0755 trivy /usr/local/bin/trivy
+      - name: Misconfigurations (SARIF)
+        run: |
+          trivy config --format sarif --output trivy-config.sarif --ignorefile .trivyignore.yaml \
+            --helm-kube-version 1.33.0 .
+      - name: Vulnerable dependencies and secrets (SARIF)
+        run: |
+          trivy fs --format sarif --output trivy-fs.sarif --ignorefile .trivyignore.yaml \
+            --scanners vuln,secret --skip-dirs services/inventory/.venv .
+      - name: Upload misconfigurations
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('trivy-config.sarif') != ''
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
+      - name: Upload dependencies and secrets
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+      - name: Gate on high and critical misconfigurations
+        run: |
+          trivy config --skip-check-update --ignorefile .trivyignore.yaml --helm-kube-version 1.33.0 \
+            --severity HIGH,CRITICAL --exit-code 1 .
