@@ -1,0 +1,9 @@
+# Cluster aws-staging (infra/terraform/envs/staging) : valeurs propres au cluster, appliquées après
+# values.yaml et values-aws.yaml. domainFilters doit être égal à var.domain_name de envs/staging.
+domainFilters: [staging.shopflow.example.com]
+# Propriétaire des enregistrements (registre TXT) : un autre cluster ne les supprimera jamais.
+txtOwnerId: shopflow-staging
+env:
+  # Route53 est global ; la région sert au SDK pour STS et aux points d'accès régionaux.
+  - name: AWS_DEFAULT_REGION
+    value: eu-west-3

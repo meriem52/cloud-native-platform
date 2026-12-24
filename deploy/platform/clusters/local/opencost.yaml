@@ -1,0 +1,4 @@
+# Cluster local : identifiant des coûts du cluster (prix par défaut, ordre de grandeur seulement).
+opencost:
+  exporter:
+    defaultClusterId: local

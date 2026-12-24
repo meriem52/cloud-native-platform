@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  description: "${{ values.description }}"
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/${{ values.name }}/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=${{ values.name }}
+    argocd/app-selector: shopflow.io/service=${{ values.name }}
+    grafana/dashboard-selector: tags @> 'shopflow'
+    prometheus.io/rule: job="shopflow/${{ values.name }}"
+  tags: [go, http]
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.owner }}
+  system: shopflow

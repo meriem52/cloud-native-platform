@@ -1,0 +1,31 @@
+# OpenCost lit les métriques d'allocation dans le Prometheus de kube-prometheus-stack et y réexpose ses
+# coûts (node_*_hourly_cost, container_*_allocation) : le tableau de bord « ShopFlow — coûts » les
+# croise avec les labels shopflow.io/team et shopflow.io/cost-center des pods (kube_pod_labels).
+# Prix : tarifs publics AWS sur EKS ; en local, prix par défaut (ordre de grandeur seulement).
+opencost:
+  prometheus:
+    internal:
+      enabled: true
+      serviceName: kps-prometheus
+      namespaceName: observability
+      port: 9090
+  metrics:
+    serviceMonitor:
+      enabled: true
+      honorLabels: true
+  exporter:
+    resources:
+      requests: {cpu: 20m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+  ui:
+    enabled: true
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: {type: RuntimeDefault}

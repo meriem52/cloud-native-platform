@@ -1,0 +1,26 @@
+# Composant Backstage du service gateway (ADR 0026) : propriétaire, API, dépendances et annotations
+# qui relient la fiche au code, à Argo CD, à Kubernetes, à Grafana et aux TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: gateway
+  description: "Point d'entrée HTTP (Go) : routage, limite de débit, identifiant de requête."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/gateway/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=gateway
+    argocd/app-selector: shopflow.io/service=gateway
+    grafana/dashboard-selector: tags @> 'shopflow'
+    prometheus.io/rule: job="shopflow/gateway"
+  tags: [go, http]
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/tree/main/deploy/helm/values/gateway
+      title: Valeurs de déploiement
+spec:
+  type: service
+  lifecycle: production
+  owner: group:platform
+  system: shopflow
+  consumesApis: [orders-api]
+  dependsOn: [component:catalog, component:orders, component:inventory]

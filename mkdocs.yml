@@ -1,0 +1,26 @@
+# TechDocs du système ShopFlow (Backstage, ADR 0026) : architecture, décisions, exploitation.
+# Les sites des services sont dans services/<service>/mkdocs.yml.
+site_name: ShopFlow
+site_description: Plateforme de commandes cloud-native, documentation d'architecture et d'exploitation
+repo_url: https://github.com/meriem52/cloud-native-platform
+edit_uri: edit/main/docs/
+docs_dir: docs
+nav:
+  - Accueil: index.md
+  - Architecture (C4): architecture/README.md
+  - Guide de démonstration: demo.md
+  - Décisions (ADR): adr/README.md
+  - Exploitation:
+      - Runbooks: runbooks/README.md
+      - Expériences de chaos: chaos/experiments.md
+      - Environnements de preview: platform/previews.md
+      - Bases en libre-service: platform/self-service-database.md
+  - Événements: events/README.md
+plugins:
+  - techdocs-core
+# Liens vers le code du dépôt (hors du site) : valides sur GitHub, signalés sans faire échouer le build.
+validation:
+  nav:
+    omitted_files: info
+  links:
+    not_found: info

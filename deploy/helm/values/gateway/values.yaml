@@ -32,3 +32,6 @@ networkPolicy:
       ports:
         - port: 8080
           protocol: TCP
+# Équipe propriétaire, pour la répartition des coûts (ADR 0024) et le catalogue Backstage.
+cost:
+  team: platform

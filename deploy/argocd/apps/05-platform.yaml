@@ -26,6 +26,8 @@ spec:
     - https://kedacore.github.io/charts
     - https://charts.chaos-mesh.org
     - https://vmware-tanzu.github.io/helm-charts
+    - https://opencost.github.io/opencost-helm-chart
+    - https://charts.crossplane.io/stable
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
@@ -64,6 +66,11 @@ spec:
       namespace: chaos-mesh
     - server: "*"
       namespace: velero
+    # FinOps et bases en libre-service (ADR 0024, ADR 0025)
+    - server: "*"
+      namespace: opencost
+    - server: "*"
+      namespace: crossplane-system
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -102,6 +109,21 @@ spec:
       kind: GeneratingPolicy
     - group: external-secrets.io
       kind: ClusterSecretStore
+    # Crossplane : API des bases (XRD), composition, paquets et configuration du fournisseur AWS
+    - group: apiextensions.crossplane.io
+      kind: CompositeResourceDefinition
+    - group: apiextensions.crossplane.io
+      kind: Composition
+    - group: apiextensions.crossplane.io
+      kind: EnvironmentConfig
+    - group: pkg.crossplane.io
+      kind: Provider
+    - group: pkg.crossplane.io
+      kind: Function
+    - group: pkg.crossplane.io
+      kind: DeploymentRuntimeConfig
+    - group: aws.m.upbound.io
+      kind: ClusterProviderConfig
   orphanedResources:
     warn: true
 ---

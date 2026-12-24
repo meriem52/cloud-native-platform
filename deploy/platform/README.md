@@ -28,6 +28,8 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [keda](addons/keda) | Mise à l'échelle sur événements : retard des consommateurs JetStream ([ADR 0019](../../docs/adr/0019-autoscaling-evenementiel-keda.md)) | `keda` | 1 réplica | 2 réplicas, PDB |
 | [chaos-mesh](addons/chaos-mesh) | Expériences de panne dans les namespaces annotés ([ADR 0020](../../docs/adr/0020-chaos-engineering.md)) | `chaos-mesh` | démon containerd | démon containerd |
 | [velero](addons/velero) | Sauvegarde de l'état et des volumes, plan de reprise ([ADR 0021](../../docs/adr/0021-sauvegarde-et-reprise-velero.md)) | `velero` | non installé | S3 chiffré KMS, instantanés EBS, Pod Identity |
+| [opencost](addons/opencost) | Coût des charges par équipe, service et namespace ([ADR 0024](../../docs/adr/0024-finops-opencost.md)) | `opencost` | prix par défaut | tarifs publics AWS |
+| [crossplane](addons/crossplane) | Bases PostgreSQL en libre-service (`PostgreSQLInstance`, [ADR 0025](../../docs/adr/0025-bases-en-libre-service-crossplane.md)) | `crossplane-system` | non installé (API testée en CI) | fournisseur AWS RDS, Pod Identity |
 
 ## Organisation
 
@@ -275,6 +277,9 @@ acceptées par l'API.
   l'agent NetworkPolicy du VPC CNI, ADR 0017).
 - En local, le `Gateway` reste en HTTP.
 - Velero n'est installé que sur EKS : sauvegarde, instantanés EBS et restauration ne sont pas testés en CI.
+- Crossplane ne crée pas de vraie base en CI (pas de compte AWS) : seule l'API `PostgreSQLInstance` est
+  vérifiée sur kind ; l'EnvironmentConfig des clusters attend la sortie Terraform réelle.
+- Le cluster `aws-staging` est rendu et validé comme `aws-dev`, sans déploiement réel.
 - Le déclencheur JetStream de KEDA n'est pas exercé sur kind (pas de NATS dans ce job) ; il l'est par sa
   seule configuration rendue.
 

@@ -1,0 +1,16 @@
+replicaCount: 3
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 65
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: prod
+
+rollout:
+  enabled: true

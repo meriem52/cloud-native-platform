@@ -1,0 +1,27 @@
+# Composant Backstage du service orders (ADR 0026) : propriétaire, API, dépendances et annotations
+# qui relient la fiche au code, à Argo CD, à Kubernetes, à Grafana et aux TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: orders
+  description: "Commandes (Go) : création idempotente, outbox PostgreSQL, saga sur NATS JetStream."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/orders/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=orders
+    argocd/app-selector: shopflow.io/service=orders
+    grafana/dashboard-selector: tags @> 'shopflow'
+    prometheus.io/rule: job="shopflow/orders"
+  tags: [go, http, nats]
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/tree/main/deploy/helm/values/orders
+      title: Valeurs de déploiement
+spec:
+  type: service
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  providesApis: [orders-api, order-events]
+  consumesApis: [order-events]
+  dependsOn: [resource:orders-db, resource:nats-jetstream]

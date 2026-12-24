@@ -41,7 +41,9 @@ def timeseries(
     }
 
 
-def stat(pid: int, title: str, expr: str, legend: str, unit: str, x: int, y: int, w: int) -> dict[str, Any]:
+def stat(
+    pid: int, title: str, expr: str, legend: str, unit: str, x: int, y: int, w: int, color_mode: str = "background"
+) -> dict[str, Any]:
     return {
         "id": pid,
         "type": "stat",
@@ -62,7 +64,7 @@ def stat(pid: int, title: str, expr: str, legend: str, unit: str, x: int, y: int
             },
             "overrides": [],
         },
-        "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+        "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": color_mode},
         "targets": [_target(expr, legend)],
     }
 
@@ -105,7 +107,7 @@ def red() -> dict[str, Any]:
     sel = 'job=~"$job"'
     rate = f"sum by (job) (rate({DURATION}_count{{{sel}}}[$__rate_interval]))"
     errors = f'sum by (job) (rate({DURATION}_count{{{sel},http_response_status_code=~"5.."}}[$__rate_interval]))'
-    pct = lambda q: (  # noqa: E731
+    pct = lambda q: (
         f"histogram_quantile({q}, sum by (job, le) (rate({DURATION}_bucket{{{sel}}}[$__rate_interval])))"
     )
     panels = [
@@ -184,7 +186,55 @@ def use() -> dict[str, Any]:
     return dashboard("shopflow-use", "ShopFlow — nœuds (USE)", ["use", "nodes"], panels, templating)
 
 
-DASHBOARDS = {"services-red": red, "nodes-use": use}
+# Coût horaire alloué à chaque conteneur (OpenCost) : CPU et mémoire réservés ou consommés (le plus grand
+# des deux), au prix horaire de leur nœud. Joint ensuite aux labels des pods (kube-state-metrics).
+POD_COST = (
+    "(sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost)"
+    " + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024"
+    " * on (node) group_left node_ram_hourly_cost))"
+)
+
+
+def _by_label(label: str) -> str:
+    return (
+        f"sum by ({label}) ({POD_COST} * on (namespace, pod) group_left ({label})"
+        f' max by (namespace, pod, {label}) (kube_pod_labels{{namespace=~"$namespace"}}))'
+    )
+
+
+def costs() -> dict[str, Any]:
+    hours = 730  # mois moyen
+    panels = [
+        stat(1, "Coût mensuel estimé du cluster", f"sum(node_total_hourly_cost) * {hours}", "", "currencyUSD",
+             0, 0, 8, "none"),
+        stat(2, "Coût mensuel des charges ShopFlow",
+             f'sum({POD_COST} * on (namespace, pod) group_left max by (namespace, pod) '
+             f'(kube_pod_labels{{namespace=~"shopflow-.*"}})) * {hours}',
+             "", "currencyUSD", 8, 0, 8, "none"),
+        stat(3, "Capacité inutilisée (coût des nœuds non alloué)",
+             f"(sum(node_total_hourly_cost) - sum({POD_COST})) * {hours}", "", "currencyUSD", 16, 0, 8, "none"),
+        timeseries(4, "Coût horaire par équipe (shopflow.io/team)",
+                   [_target(_by_label("label_shopflow_io_team"), "{{label_shopflow_io_team}}")], "currencyUSD", 0, 5),
+        timeseries(5, "Coût horaire par service",
+                   [_target(_by_label("label_app_kubernetes_io_name"), "{{label_app_kubernetes_io_name}}")],
+                   "currencyUSD", 12, 5),
+        timeseries(6, "Coût horaire par namespace (environnement)",
+                   [_target(f'sum by (namespace) ({POD_COST} * on (namespace, pod) group_left max by (namespace, pod) '
+                            f'(kube_pod_labels{{namespace=~"$namespace"}}))', "{{namespace}}")], "currencyUSD", 0, 13),
+        timeseries(7, "Efficacité : CPU utilisé / CPU réservé par service", [_target(
+            'sum by (container) (rate(container_cpu_usage_seconds_total{namespace=~"$namespace",container!=""}[$__rate_interval]))'
+            ' / sum by (container) (kube_pod_container_resource_requests{namespace=~"$namespace",resource="cpu"})',
+            "{{container}}")], "percentunit", 12, 13),
+        timeseries(8, "Pods sans équipe déclarée (coût non attribué)", [_target(
+            f'sum({POD_COST} * on (namespace, pod) group_left max by (namespace, pod) '
+            f'(kube_pod_labels{{namespace=~"$namespace",label_shopflow_io_team=""}}))', "non attribué")],
+            "currencyUSD", 0, 21, 24),
+    ]
+    templating = [query_var("namespace", "Namespace", "label_values(kube_pod_labels, namespace)")]
+    return dashboard("shopflow-costs", "ShopFlow — coûts (FinOps)", ["finops", "opencost"], panels, templating)
+
+
+DASHBOARDS = {"services-red": red, "nodes-use": use, "finops-costs": costs}
 
 
 def main(out: Path) -> None:

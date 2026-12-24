@@ -1,0 +1,14 @@
+# Cœur Crossplane v2 : ressources composites namespacées (plus de claims). Seules les ressources managées
+# des groupes RDS sont activées : les autres CRD du fournisseur ne sont pas installées dans l'API.
+replicas: 1
+provider:
+  defaultActivations:
+    - "*.rds.aws.m.upbound.io"
+metrics:
+  enabled: true
+resourcesCrossplane:
+  requests: {cpu: 50m, memory: 256Mi}
+  limits: {memory: 1Gi}
+resourcesRBACManager:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 256Mi}

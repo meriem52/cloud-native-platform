@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Vérifications sur kind des add-ons de livraison et de résilience (J47, J49, J51), à partir des
-# objets rendus par le chart microservice :
+# Vérifications sur kind des add-ons de livraison, de résilience et de libre-service (J47, J49, J51,
+# J55), à partir des objets rendus par le chart microservice :
 #   1. Argo Rollouts : le Rollout du chart reprend un Deployment (workloadRef), le réduit à zéro, puis
 #      déroule un canary avec analyse Prometheus jusqu'à la nouvelle version ;
 #   2. KEDA : le ScaledObject du chart est accepté et crée son HPA ;
-#   3. Chaos Mesh : un PodChaos tue un pod d'un namespace annoté, et seulement là.
+#   3. Chaos Mesh : un PodChaos tue un pod d'un namespace annoté, et seulement là ;
+#   4. Crossplane : l'API PostgreSQLInstance est publiée et valide les demandes (sans fournisseur AWS).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -135,3 +136,20 @@ echo "ok: pod tué dans le namespace annoté, intact ailleurs"
 kubectl create namespace shopflow-dev --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --dry-run=server -f "${ROOT}/deploy/chaos/"
 echo "ok: expériences deploy/chaos valides"
+
+echo "==> Crossplane : API PostgreSQLInstance en libre-service"
+# Add-on propre au profil aws : le cœur, à la version épinglée, et l'API sont installés ici directement.
+addon="${ROOT}/deploy/platform/addons/crossplane"
+helm upgrade --install crossplane "$(yq '.chart.name' "${addon}/addon.aws.yaml")" \
+  --repo "$(yq '.chart.repoURL' "${addon}/addon.aws.yaml")" --version "$(yq '.chart.version' "${addon}/addon.aws.yaml")" \
+  --namespace crossplane-system --create-namespace -f "${addon}/values.yaml" --wait --timeout 5m
+kubectl wait crd/compositeresourcedefinitions.apiextensions.crossplane.io --for=condition=Established --timeout=5m
+kubectl apply -f "${addon}/manifests/common/"
+kubectl wait xrd/postgresqlinstances.platform.shopflow.io --for=condition=Established --timeout=5m
+kubectl apply --dry-run=server -f "${ROOT}/deploy/crossplane/examples/"
+# Un gabarit hors catalogue est refusé par le schéma de l'XRD.
+if sed 's/size: small/size: huge/' "${ROOT}/deploy/crossplane/examples/reporting-db.yaml" \
+    | kubectl apply --dry-run=server -f - 2>/dev/null; then
+  echo "gabarit « huge » accepté à tort" >&2; exit 1
+fi
+echo "ok: PostgreSQLInstance publiée, demandes validées par le schéma"

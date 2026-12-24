@@ -1,0 +1,14 @@
+# Réseau des bases Crossplane du cluster aws-staging : sorties du module Terraform crossplane-rds de
+# infra/terraform/envs/staging, régénérées par scripts/crossplane-environment.sh aws-staging après chaque apply.
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: shopflow-rds
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  region: eu-west-3
+  dbSubnetGroupName: shopflow-staging-crossplane
+  # Identifiant du groupe de sécurité (sortie crossplane_db_security_group_id) : inconnu tant que
+  # l'environnement n'a pas été créé.
+  securityGroupIds: []

@@ -101,9 +101,10 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 
 ## P9 — Plateforme développeur & FinOps
 
-- [ ] J53 — Catalogue Backstage : `catalog-info.yaml` pour chaque service, TechDocs
-- [ ] J54 — Template de scaffolding (golden path) pour créer un nouveau microservice
-- [ ] J55 — Crossplane : provisionnement self-service d'une base de données via une Claim Kubernetes
-- [ ] J56 — FinOps : OpenCost, labels de coûts, dashboard coût par équipe/service
-- [ ] J57 — Multi-cluster : cluster de staging enregistré dans Argo CD, promotion inter-environnements
-- [ ] J58 — Documentation d'architecture finale (C4, ADR consolidés), guide de démonstration et vidéo/captures
+- [x] J53 — Catalogue Backstage : `catalog-info.yaml` pour chaque service, TechDocs
+- [x] J54 — Template de scaffolding (golden path) pour créer un nouveau microservice
+- [x] J55 — Crossplane : provisionnement self-service d'une base de données via une Claim Kubernetes
+- [x] J56 — FinOps : OpenCost, labels de coûts, dashboard coût par équipe/service
+- [x] J57 — Multi-cluster : cluster de staging enregistré dans Argo CD, promotion inter-environnements
+- [x] J58 — Documentation d'architecture finale (C4, ADR consolidés), guide de démonstration
+- [ ] J58b — Captures et vidéo de démonstration (à enregistrer depuis un cluster réel)

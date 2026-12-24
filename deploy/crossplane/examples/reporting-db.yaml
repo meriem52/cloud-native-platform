@@ -1,0 +1,13 @@
+# Exemple de base en libre-service (ADR 0025) : une équipe l'ajoute au dépôt dans le namespace de son
+# service ; Crossplane crée l'instance RDS et le Secret reporting-db-connection dans ce namespace.
+apiVersion: platform.shopflow.io/v1alpha1
+kind: PostgreSQLInstance
+metadata:
+  name: reporting-db
+  namespace: shopflow-dev
+  labels:
+    shopflow.io/team: commerce
+spec:
+  size: small
+  storageGB: 20
+  databaseName: reporting

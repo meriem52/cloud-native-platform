@@ -21,6 +21,9 @@ def root(tmp_path: Path) -> Path:
             "# valeurs dev\nreplicaCount: 1  # un seul pod\nenv:\n  LOG_LEVEL: debug\n",
             encoding="utf-8",
         )
+        (tmp_path / svc / "values-staging.yaml").write_text(
+            "replicaCount: 2\n", encoding="utf-8"
+        )
         (tmp_path / svc / "values-prod.yaml").write_text(
             "image:\n  tag: 1.0.0\n  digest: sha256:"
             + "0" * 64
@@ -55,7 +58,9 @@ def test_rejects_mutable_or_malformed_tags(root: Path, tag: str) -> None:
 
 def test_copy_promotes_exact_dev_tag_and_drops_digest(root: Path) -> None:
     promote.set_tag(root, ["catalog", "orders"], "dev", SHA2)
-    changes = promote.copy(root, ["catalog", "orders"], "dev", "prod")
+    staged = promote.copy(root, ["catalog", "orders"], "dev", "staging")
+    assert [c.new for c in staged] == [SHA2, SHA2]
+    changes = promote.copy(root, ["catalog", "orders"], "staging", "prod")
     assert [c.new for c in changes] == [SHA2, SHA2]
     assert [c.old for c in changes] == ["1.0.0", "1.0.0"]
     text = (root / "orders" / "values-prod.yaml").read_text(encoding="utf-8")
@@ -65,7 +70,16 @@ def test_copy_promotes_exact_dev_tag_and_drops_digest(root: Path) -> None:
 
 def test_copy_refuses_when_source_has_no_tag(root: Path) -> None:
     with pytest.raises(promote.PromotionError, match="aucun tag en dev"):
-        promote.copy(root, ["catalog"], "dev", "prod")
+        promote.copy(root, ["catalog"], "dev", "staging")
+
+
+@pytest.mark.parametrize(
+    ("source", "target"), [("dev", "prod"), ("staging", "dev"), ("prod", "staging")]
+)
+def test_copy_follows_the_promotion_path(root: Path, source: str, target: str) -> None:
+    promote.set_tag(root, ["catalog"], "dev", SHA)
+    with pytest.raises(promote.PromotionError, match="refusée"):
+        promote.copy(root, ["catalog"], source, target)
 
 
 def test_unknown_service_is_an_error(root: Path) -> None:
@@ -99,7 +113,7 @@ def test_cli_reports_errors_with_exit_code(
 ) -> None:
     assert (
         promote.main(
-            ["--values-root", str(root), "copy", "--from", "dev", "--to", "prod"]
+            ["--values-root", str(root), "copy", "--from", "dev", "--to", "staging"]
         )
         == 1
     )

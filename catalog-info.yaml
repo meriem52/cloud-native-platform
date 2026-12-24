@@ -1,0 +1,116 @@
+# Catalogue Backstage (J53, ADR 0026) : système ShopFlow, équipes, ressources partagées et API. Chaque
+# service décrit son composant dans services/<service>/catalog-info.yaml (découvert par la Location).
+# Validé en CI par tools/backstage/validate_catalog.py (références croisées, propriétaires, annotations).
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: shopflow
+  description: "Point d'entrée du catalogue ShopFlow"
+spec:
+  targets:
+    - ./services/catalog/catalog-info.yaml
+    - ./services/orders/catalog-info.yaml
+    - ./services/inventory/catalog-info.yaml
+    - ./services/gateway/catalog-info.yaml
+    - ./templates/golden-path/template.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: commerce
+  description: "Vente en ligne de bout en bout, du catalogue à la réservation du stock."
+spec:
+  owner: group:platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: shopflow
+  description: "Plateforme de commandes cloud-native (microservices, GitOps, observabilité, sécurité)."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/techdocs-ref: dir:.
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/architecture/README.md
+      title: Architecture (C4)
+    - url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/demo.md
+      title: Guide de démonstration
+spec:
+  owner: group:platform
+  domain: commerce
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform
+  description: "Équipe plateforme : clusters, GitOps, CI/CD, observabilité, sécurité, gateway."
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: commerce
+  description: "Équipe commerce : catalogue produits et commandes."
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: fulfillment
+  description: "Équipe logistique : stock et réservations."
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: orders-db
+  description: "PostgreSQL 17 de orders (RDS sur EKS, éphémère sur kind), secret projeté par External Secrets."
+spec:
+  type: database
+  owner: group:commerce
+  system: shopflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: nats-jetstream
+  description: "Bus d'événements NATS JetStream (stream ORDERS, trois serveurs sur EKS)."
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/nats.md
+      title: Runbook NATS
+spec:
+  type: message-broker
+  owner: group:platform
+  system: shopflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: orders-api
+  description: "API REST des commandes (création idempotente, lecture)."
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  definition:
+    $text: ./services/orders/api/openapi.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: order-events
+  description: "Événements de la saga de commande (OrderCreated, InventoryReserved, InventoryRejected)."
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  definition:
+    $text: ./docs/events/README.md

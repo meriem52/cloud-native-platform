@@ -1,0 +1,4 @@
+# Cluster aws-staging (EKS) : appliqué après values-staging.yaml.
+env:
+  # NATS y a trois serveurs, un par zone (deploy/platform/addons/nats) : une copie du stream sur chacun.
+  NATS_STREAM_REPLICAS: "3"

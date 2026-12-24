@@ -15,3 +15,9 @@ variable "github_repository" {
   type        = string
   default     = "meriem52/cloud-native-platform"
 }
+
+variable "cost_allocation_tags" {
+  description = "Tags utilisateur activés pour la répartition des coûts (posés par default_tags dans envs/*)."
+  type        = list(string)
+  default     = ["project", "environment", "team", "cost-center"]
+}

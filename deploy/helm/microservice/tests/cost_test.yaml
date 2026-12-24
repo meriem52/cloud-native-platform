@@ -1,0 +1,33 @@
+suite: cost allocation labels
+release:
+  name: orders
+set:
+  nameOverride: orders
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
+tests:
+  - it: labels resources and pods with the team and cost center
+    template: deployment.yaml
+    set:
+      cost.team: commerce
+    asserts:
+      - equal:
+          path: metadata.labels["shopflow.io/team"]
+          value: commerce
+      - equal:
+          path: spec.template.metadata.labels["shopflow.io/cost-center"]
+          value: shopflow
+      - notExists:
+          path: spec.selector.matchLabels["shopflow.io/team"]
+  - it: omits the team label when no team is declared
+    template: service.yaml
+    asserts:
+      - notExists:
+          path: metadata.labels["shopflow.io/team"]
+  - it: rejects a malformed team name
+    template: deployment.yaml
+    set:
+      cost.team: "Commerce Team"
+    asserts:
+      - failedTemplate: {}

@@ -1,0 +1,13 @@
+# TechDocs du service orders (Backstage) : la page d'accueil reprend le README du service.
+site_name: orders
+site_description: "Commandes (Go) : création idempotente, outbox PostgreSQL, saga sur NATS JetStream."
+repo_url: https://github.com/meriem52/cloud-native-platform
+edit_uri: edit/main/services/orders/
+nav:
+  - Accueil: index.md
+plugins:
+  - techdocs-core
+# Le README pointe vers d'autres fichiers du dépôt (code, API) : liens valides sur GitHub, hors du site.
+validation:
+  links:
+    not_found: info
