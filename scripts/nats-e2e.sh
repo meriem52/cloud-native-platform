@@ -88,7 +88,8 @@ for svc in orders inventory; do
   [[ -f "${ROOT}/deploy/helm/values/${svc}/values-aws-dev.yaml" ]] \
     && values+=(-f "${ROOT}/deploy/helm/values/${svc}/values-aws-dev.yaml")
   helm upgrade --install "$svc" "${ROOT}/deploy/helm/microservice" --namespace shopflow-dev "${values[@]}" \
-    --set "image.repository=shopflow-${svc}" --set image.tag=e2e >/dev/null
+    --set "image.repository=shopflow-${svc}" --set image.tag=e2e \
+    --set externalSecrets.enabled=false --set telemetry.enabled=false >/dev/null
 done
 for svc in orders inventory; do
   kubectl -n shopflow-dev rollout status "deploy/${svc}" --timeout=3m

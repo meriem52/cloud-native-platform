@@ -53,26 +53,44 @@ module "orders_db" {
   tags                       = local.tags
 }
 
-# Le service orders lit le secret de connexion de sa base, et rien d'autre.
-module "orders_identity" {
+# External Secrets Operator lit les secrets des services dans Secrets Manager (Pod Identity) et les
+# projette en Secrets Kubernetes : uniquement les secrets listés ci-dessous.
+module "external_secrets_identity" {
   source = "../../modules/workload-identity"
 
   cluster_name    = module.eks.cluster_name
-  namespace       = "shopflow-${local.environment}" # namespace des Applications Argo CD
-  service_account = "orders"
+  namespace       = "external-secrets"
+  service_account = "external-secrets"
   policy_statements = [
     {
-      sid       = "ReadOrdersDatabaseSecret"
+      sid       = "ReadServiceSecrets"
       actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [module.orders_db.master_user_secret_arn]
+      resources = [module.orders_db.connection_secret_arn, aws_secretsmanager_secret.jenkins.arn]
     },
     {
-      sid       = "DecryptOrdersDatabaseSecret"
+      sid       = "DecryptServiceSecrets"
       actions   = ["kms:Decrypt"]
-      resources = [module.orders_db.kms_key_arn]
+      resources = [module.orders_db.kms_key_arn, aws_kms_key.ci_secrets.arn]
     },
   ]
   tags = local.tags
+}
+
+# Secrets de Jenkins (compte admin, jeton GitHub) : conteneur créé ici, valeur posée hors Git
+# (ci/jenkins/kubernetes/external-secrets.yaml), lue par External Secrets.
+resource "aws_kms_key" "ci_secrets" {
+  #checkov:skip=CKV2_AWS_64:Politique de clé par défaut du compte ; l'accès est délégué à IAM
+  description             = "Chiffrement des secrets de la CI (Jenkins)"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+}
+
+resource "aws_secretsmanager_secret" "jenkins" {
+  #checkov:skip=CKV2_AWS_57:Identifiants saisis à la main ; rotation suivie par la procédure de docs/runbooks/jenkins.md
+  name                    = "shopflow-ci/jenkins"
+  description             = "Jenkins : admin-user, admin-password, github-token"
+  kms_key_id              = aws_kms_key.ci_secrets.arn
+  recovery_window_in_days = 7
 }
 
 # DNS public du cluster : zone déléguée, external-dns et cert-manager (DNS-01) avec Pod Identity.

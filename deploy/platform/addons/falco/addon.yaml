@@ -1,0 +1,10 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Falco : détection d'activité suspecte dans les conteneurs (shell, paquets, écritures), ADR 0017.
+name: falco
+namespace: falco
+manifests: false
+commonManifests: true
+chart:
+  repoURL: https://falcosecurity.github.io/charts
+  name: falco
+  version: 9.2.2

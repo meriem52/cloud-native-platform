@@ -22,6 +22,8 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [loki](addons/loki) | Logs (ingestion OTLP), corrélés aux traces par `trace_id` | `observability` | monolithique, disque local | monolithique, EBS chiffré |
 | [tempo](addons/tempo) | Traces, métriques de graphe de services vers Prometheus | `observability` | monolithique, disque local | monolithique, EBS chiffré |
 | [kyverno](addons/kyverno) | Admission : pods non root, ressources déclarées, registres autorisés, images signées ([ADR 0016](../../docs/adr/0016-politiques-d-admission-kyverno.md)) | `kyverno` | 1 réplica, signatures en `Audit` | 3 réplicas, signatures et SBOM exigés (`Deny`) |
+| [external-secrets](addons/external-secrets) | Secrets des services projetés depuis le magasin du cluster ([ADR 0017](../../docs/adr/0017-securite-a-l-execution.md)) | `external-secrets` | magasin `fake` (identifiants de dev) | AWS Secrets Manager, Pod Identity |
+| [falco](addons/falco) | Détection à l'exécution : shell, paquets, écritures dans les conteneurs de services | `falco` | sonde eBPF moderne | sonde eBPF moderne |
 
 ## Organisation
 
@@ -258,11 +260,9 @@ les serveurs sans message perdu.
 ## Limites connues
 
 - Le lancement réel d'un nœud par Karpenter n'est pas testé en CI (aucun compte AWS).
-- `orders` attend sur `aws-dev` le Secret `orders-database` tiré de Secrets Manager (J43).
 - La création de volumes EBS n'est pas testée en CI, pour la même raison.
-- NATS n'a ni authentification ni TLS : seule la NetworkPolicy protège le bus. Le VPC CNI d'EKS n'applique
-  pas les NetworkPolicies par défaut ; elle ne prendra effet sur `aws-dev` qu'une fois cette fonction activée
-  (J44). D'ici là, tout pod du cluster peut joindre NATS.
+- NATS n'a ni authentification ni TLS : seule la NetworkPolicy protège le bus (appliquée sur `aws-dev` par
+  l'agent NetworkPolicy du VPC CNI, ADR 0017).
 - En local, le `Gateway` reste en HTTP.
 
 ## Observabilité

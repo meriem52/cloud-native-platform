@@ -196,7 +196,12 @@ resource "aws_eks_addon" "this" {
   addon_name                  = each.value
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
-  tags                        = var.tags
+  # Le VPC CNI n'applique les NetworkPolicies qu'avec son agent eBPF activé (zero trust, ADR 0017).
+  configuration_values = each.value == "vpc-cni" ? jsonencode({
+    enableNetworkPolicy = "true"
+    nodeAgent           = { enablePolicyEventLogs = "true" }
+  }) : null
+  tags = var.tags
 
   depends_on = [module.vpc_cni_identity]
 }

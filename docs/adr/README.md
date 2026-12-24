@@ -21,3 +21,4 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0014](0014-pipeline-observabilite.md) | Pipeline d'observabilité : collectors OpenTelemetry, Prometheus, Loki, Tempo et SLO as code | accepté |
 | [0015](0015-chaine-d-approvisionnement.md) | Chaîne d'approvisionnement logicielle : scans, SBOM, signatures et provenance | accepté |
 | [0016](0016-politiques-d-admission-kyverno.md) | Politiques d'admission avec Kyverno (CEL) et règles conftest sur Terraform | accepté |
+| [0017](0017-securite-a-l-execution.md) | Sécurité à l'exécution : secrets, réseau zero trust, Pod Security et détection | accepté |

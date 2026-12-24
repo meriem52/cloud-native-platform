@@ -1,0 +1,11 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# External Secrets Operator : projette les secrets d'AWS Secrets Manager en Secrets Kubernetes (ADR 0017).
+name: external-secrets
+namespace: external-secrets
+# Le ClusterSecretStore « shopflow » est déclaré par cluster (deploy/platform/clusters/<cluster>/
+# external-secrets.yaml) : Secrets Manager de la région sur EKS, magasin de développement sur kind.
+manifests: false
+chart:
+  repoURL: https://charts.external-secrets.io
+  name: external-secrets
+  version: 3.0.0

@@ -11,3 +11,9 @@ podDisruptionBudget:
 telemetry:
   resourceAttributes:
     deployment.environment.name: prod
+
+externalSecrets:
+  enabled: true
+  secrets:
+    orders-database:
+      remoteKey: shopflow-prod-orders/connection

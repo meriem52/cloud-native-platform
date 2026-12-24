@@ -19,6 +19,8 @@ controller:
     - matrix-auth
     - timestamper
     - junit
+    # Credentials lus depuis des Secrets Kubernetes étiquetés, alimentés par External Secrets (J45b).
+    - kubernetes-credentials-provider
   installLatestPlugins: true
   resources:
     requests:
@@ -33,6 +35,9 @@ controller:
   JCasC:
     defaultConfig: true
     overwriteConfiguration: true
+    # Moindre privilège : l'administration est réservée au compte admin et au groupe des
+    # administrateurs ; les développeurs lancent et rejouent les builds ; tout autre compte authentifié
+    # ne fait que lire. Aucun droit anonyme.
     authorizationStrategy: |-
       globalMatrix:
         entries:
@@ -40,8 +45,14 @@ controller:
               name: "${chart-admin-username}"
               permissions: ["Overall/Administer"]
           - group:
+              name: "shopflow-admins"
+              permissions: ["Overall/Administer"]
+          - group:
+              name: "shopflow-developers"
+              permissions: ["Overall/Read", "Job/Read", "Job/Build", "Job/Cancel", "Job/Workspace", "Run/Replay"]
+          - group:
               name: "authenticated"
-              permissions: ["Overall/Read", "Job/Read", "Job/Build"]
+              permissions: ["Overall/Read", "Job/Read"]
     configScripts:
       system-message: |
         jenkins:
@@ -155,8 +166,50 @@ agent:
                   key: PIP_DISABLE_PIP_VERSION_CHECK
                   value: "1"
 
+    # Construction d'images sans privilèges ni démon Docker : BuildKit rootless (uid 1000, sans
+    # « privileged »). Kaniko, prévu à l'origine, n'est plus maintenu depuis 2025 (ADR 0017).
+    image-builder: |
+      - name: image-builder
+        label: image-builder
+        idleMinutes: 0
+        yamlMergeStrategy: merge
+        yaml: |-
+          spec:
+            terminationGracePeriodSeconds: 5
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              fsGroup: 1000
+            containers:
+              - name: buildkit
+                securityContext:
+                  allowPrivilegeEscalation: true # newuidmap (setuid) pour l'espace de noms utilisateur
+                  # Profils requis par BuildKit rootless (espaces de noms utilisateur imbriqués).
+                  seccompProfile:
+                    type: Unconfined
+                  appArmorProfile:
+                    type: Unconfined
+        containers:
+          - name: buildkit
+            image: moby/buildkit:v0.35.2-rootless
+            command: "sleep"
+            args: "infinity"
+            ttyEnabled: false
+            resourceRequestCpu: "500m"
+            resourceRequestMemory: "512Mi"
+            resourceLimitMemory: "2Gi"
+            envVars:
+              - envVar:
+                  key: BUILDKITD_FLAGS
+                  value: --oci-worker-no-process-sandbox
+
 persistence:
   size: 4Gi
+
+# Le plugin kubernetes-credentials-provider lit les Secrets du namespace jenkins.
+rbac:
+  readSecrets: true
 
 networkPolicy:
   enabled: true

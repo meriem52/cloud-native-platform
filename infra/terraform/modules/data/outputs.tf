@@ -3,9 +3,14 @@ output "endpoint" {
   value       = aws_db_instance.this.endpoint
 }
 
-output "master_user_secret_arn" {
-  description = "Secret Secrets Manager contenant les identifiants administrateur (géré par RDS)."
-  value       = aws_db_instance.this.master_user_secret[0].secret_arn
+output "connection_secret_arn" {
+  description = "Secret Secrets Manager de connexion (JSON : username, password, host, port, dbname)."
+  value       = aws_secretsmanager_secret.connection.arn
+}
+
+output "connection_secret_name" {
+  description = "Nom du secret de connexion, référencé par l'ExternalSecret du service."
+  value       = aws_secretsmanager_secret.connection.name
 }
 
 output "security_group_id" {

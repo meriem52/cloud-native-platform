@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shopflow-dev
+  labels:
+    shopflow.io/workloads: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability

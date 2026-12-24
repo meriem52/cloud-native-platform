@@ -24,6 +24,18 @@ secretEnv: {}
 #    secretName: orders-db
 #    key: url
 
+# Secrets projetés par External Secrets Operator (ExternalSecret par entrée de secrets). Le Secret
+# Kubernetes porte le nom de l'entrée ; secretEnv y fait référence comme à tout autre Secret.
+externalSecrets:
+  enabled: false
+  secretStore: shopflow
+  refreshInterval: 1h
+  secrets: {}
+#    orders-database:
+#      remoteKey: shopflow-dev-orders/connection   # clé JSON dans le magasin
+#      template:                                    # clés du Secret, gabarit ESO (champs du JSON)
+#        url: "postgres://{{ .username }}:{{ .password }}@{{ .host }}:{{ .port }}/{{ .dbname }}"
+
 probes:
   liveness:
     path: /healthz

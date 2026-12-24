@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "deploy/platform/addons/kyverno/**"
+      - "deploy/platform/addons/falco/**"
       - "deploy/helm/**"
       - "policy/**"
       - "infra/terraform/**"
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - "deploy/platform/addons/kyverno/**"
+      - "deploy/platform/addons/falco/**"
       - "deploy/helm/**"
       - "policy/**"
       - "infra/terraform/**"
@@ -28,6 +30,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  FALCO_VERSION: 0.45.2
   KYVERNO_VERSION: v1.19.2
   CONFTEST_VERSION: 0.71.1
 
@@ -56,3 +59,21 @@ jobs:
           sudo install -m 0755 kyverno conftest /usr/local/bin/
       - name: Policy checks
         run: ./scripts/policy-check.sh
+
+  falco-rules:
+    name: Falco rules are valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: falco -V (default rules, then ShopFlow rules)
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules"
+          for f in $(yq '.customRules | keys | .[]' deploy/platform/addons/falco/values.yaml); do
+            yq ".customRules[\"${f}\"]" deploy/platform/addons/falco/values.yaml > "$RUNNER_TEMP/rules/${f}"
+          done
+          args=(-V /etc/falco/falco_rules.yaml)
+          for f in "$RUNNER_TEMP"/rules/*; do args+=(-V "/rules/$(basename "$f")"); done
+          docker run --rm -v "$RUNNER_TEMP/rules:/rules:ro" "falcosecurity/falco:${FALCO_VERSION}" falco "${args[@]}" \
+            | tee "$RUNNER_TEMP/validate.txt"
+          ! grep -v ': Ok$' "$RUNNER_TEMP/validate.txt" | grep -q '^/'

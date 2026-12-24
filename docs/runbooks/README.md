@@ -9,3 +9,5 @@ runbook via l'annotation `runbook_url`.
 | [slo-availability.md](slo-availability.md) | Alertes `<Service>AvailabilityBudgetBurn` : budget d'erreur de disponibilité (Sloth) |
 | [slo-latency.md](slo-latency.md) | Alertes `<Service>LatencyBudgetBurn` : budget d'erreur de latence (250 ms) |
 | [telemetry-pipeline.md](telemetry-pipeline.md) | Collectors OpenTelemetry, Tempo, Prometheus et Loki : export en échec, métriques absentes |
+| [falco.md](falco.md) | Alertes Falco des conteneurs de services : qualifier, contenir, faux positifs |
+| [jenkins.md](jenkins.md) | Jenkins sur Kubernetes : droits, secrets External Secrets, agents, sauvegarde |

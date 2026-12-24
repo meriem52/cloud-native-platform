@@ -1,3 +1,4 @@
+# random reste réel : le mock ne gère pas encore les ressources éphémères (aucun appel réseau).
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
@@ -26,8 +27,13 @@ run "secure_by_default" {
   }
 
   assert {
-    condition     = aws_db_instance.this.manage_master_user_password == true && aws_db_instance.this.password == null
-    error_message = "Le mot de passe doit être géré par RDS dans Secrets Manager, jamais dans l'état Terraform."
+    condition     = aws_db_instance.this.password == null && aws_db_instance.this.password_wo_version == 1
+    error_message = "Le mot de passe doit passer par l'attribut write-only, jamais par l'état Terraform."
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.connection.name == "shopflow-test-orders/connection" && aws_secretsmanager_secret_version.connection.secret_string == null
+    error_message = "Le secret de connexion doit être écrit en write-only, sous un nom stable."
   }
 
   assert {

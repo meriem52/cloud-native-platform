@@ -1,0 +1,49 @@
+# Zero trust réseau : chaque namespace de services reçoit une NetworkPolicy qui refuse tout trafic
+# entrant et sortant ; chaque service n'ouvre ensuite que ses flux (NetworkPolicy de son chart).
+# Un pod sans politique propre (débogage, job ajouté à la main) est donc isolé par défaut (ADR 0017).
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: shopflow-default-deny-network
+  annotations:
+    policies.kyverno.io/title: NetworkPolicy « default deny » des namespaces de services
+    policies.kyverno.io/category: ShopFlow
+    policies.kyverno.io/severity: high
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  evaluation:
+    # Aussi pour les namespaces qui existaient avant la politique.
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: service-namespace
+      expression: >-
+        has(object.metadata.labels) && object.metadata.labels[?'shopflow.io/workloads'].orValue('') == 'true'
+  variables:
+    - name: denyAll
+      expression: >-
+        [
+          {
+            "apiVersion": dyn("networking.k8s.io/v1"),
+            "kind": dyn("NetworkPolicy"),
+            "metadata": dyn({
+              "name": "default-deny-all",
+              "namespace": object.metadata.name,
+              "labels": {"app.kubernetes.io/managed-by": "kyverno", "shopflow.io/policy": "default-deny"}
+            }),
+            "spec": dyn({
+              "podSelector": {},
+              "policyTypes": ["Ingress", "Egress"]
+            })
+          }
+        ]
+  generate:
+    - expression: generator.apply(object.metadata.name, variables.denyAll)

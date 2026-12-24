@@ -1,0 +1,33 @@
+# Une règle ShopFlow de Falco s'est déclenchée : alerte routée par Alertmanager (sévérité critical pour
+# les gestionnaires de paquets, warning sinon). Détail de l'événement dans Loki ({k8s_namespace_name="falco"}).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: falco-shopflow
+  namespace: falco
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: falco-shopflow
+      rules:
+        - alert: FalcoShopflowPackageManager
+          expr: |
+            sum by (rule_name) (increase(falcosecurity_falco_rules_matches_total{
+              rule_name="shopflow_package_manager_in_service_container"}[5m])) > 0
+          labels:
+            severity: critical
+            category: runtime-security
+          annotations:
+            summary: "Gestionnaire de paquets exécuté dans un conteneur de service"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/falco.md
+        - alert: FalcoShopflowRuleTriggered
+          expr: |
+            sum by (rule_name) (increase(falcosecurity_falco_rules_matches_total{
+              rule_name=~"shopflow_.*", rule_name!="shopflow_package_manager_in_service_container"}[5m])) > 0
+          labels:
+            severity: warning
+            category: runtime-security
+          annotations:
+            summary: "Règle Falco {{ $labels.rule_name }} déclenchée"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/falco.md

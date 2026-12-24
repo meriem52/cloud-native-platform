@@ -20,6 +20,8 @@ spec:
     - https://nats-io.github.io/k8s/helm/charts
     - https://open-telemetry.github.io/opentelemetry-helm-charts
     - https://kyverno.github.io/kyverno
+    - https://charts.external-secrets.io
+    - https://falcosecurity.github.io/charts
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
@@ -43,6 +45,12 @@ spec:
     # Politiques d'admission
     - server: "*"
       namespace: kyverno
+    # Secrets des services (AWS Secrets Manager)
+    - server: "*"
+      namespace: external-secrets
+    # Détection à l'exécution
+    - server: "*"
+      namespace: falco
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -77,6 +85,10 @@ spec:
       kind: ValidatingPolicy
     - group: policies.kyverno.io
       kind: ImageValidatingPolicy
+    - group: policies.kyverno.io
+      kind: GeneratingPolicy
+    - group: external-secrets.io
+      kind: ClusterSecretStore
   orphanedResources:
     warn: true
 ---

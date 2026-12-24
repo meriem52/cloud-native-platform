@@ -87,9 +87,10 @@ resource "aws_db_instance" "this" {
   username       = "shopflow_admin"
   port           = 5432
 
-  # Mot de passe généré et stocké par RDS dans Secrets Manager (rotation gérée), jamais dans l'état.
-  manage_master_user_password   = true
-  master_user_secret_kms_key_id = aws_kms_key.db.arn
+  # Mot de passe éphémère, transmis en attribut write-only : il n'est jamais écrit dans l'état ni dans
+  # le plan. Rotation : incrémenter password_version (RDS et Secrets Manager sont mis à jour ensemble).
+  password_wo         = ephemeral.random_password.master.result
+  password_wo_version = var.password_version
 
   allocated_storage     = var.allocated_storage
   max_allocated_storage = var.max_allocated_storage
@@ -121,4 +122,34 @@ resource "aws_db_instance" "this" {
   enabled_cloudwatch_logs_exports       = ["postgresql", "upgrade"]
 
   tags = var.tags
+}
+
+# Mot de passe administrateur : ressource éphémère, régénérée à chaque exécution mais appliquée
+# uniquement quand password_version change.
+ephemeral "random_password" "master" {
+  length  = 40
+  special = false # utilisable tel quel dans une URL de connexion
+}
+
+# Secret de connexion lu par External Secrets Operator (Pod Identity) et projeté en Secret Kubernetes.
+resource "aws_secretsmanager_secret" "connection" {
+  #checkov:skip=CKV2_AWS_57:Rotation pilotée par Terraform (password_version) : RDS et le secret changent ensemble
+  name                    = "${var.name}/connection"
+  description             = "Connexion PostgreSQL de ${var.name} (hôte, port, base, identifiants)"
+  kms_key_id              = aws_kms_key.db.arn
+  recovery_window_in_days = 7
+  tags                    = var.tags
+}
+
+resource "aws_secretsmanager_secret_version" "connection" {
+  secret_id = aws_secretsmanager_secret.connection.id
+  secret_string_wo = jsonencode({
+    username = aws_db_instance.this.username
+    password = ephemeral.random_password.master.result
+    host     = aws_db_instance.this.address
+    port     = aws_db_instance.this.port
+    dbname   = var.database_name
+    sslmode  = "require" # rds.force_ssl = 1
+  })
+  secret_string_wo_version = var.password_version
 }

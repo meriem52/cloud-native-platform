@@ -1,0 +1,80 @@
+# Détection à l'exécution : Falco (sonde eBPF moderne, CO-RE, sans module noyau) sur chaque nœud.
+# Alertes en JSON sur la sortie standard, collectées par otel-agent vers Loki ; compteur par règle exposé
+# à Prometheus (alerte FalcoShopflowRuleTriggered, manifests/common).
+driver:
+  kind: modern_ebpf
+tty: true
+falco:
+  json_output: true
+  json_include_output_property: true
+  priority: notice
+  # Règles par défaut puis règles ShopFlow (customRules ci-dessous).
+  rules_files:
+    - /etc/falco/falco_rules.yaml
+    - /etc/falco/rules.d
+metrics:
+  enabled: true
+  interval: 1m
+  output_rule: false
+  rules_counters_enabled: true
+serviceMonitor:
+  create: true
+service:
+  create: true
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 768Mi}
+tolerations:
+  - effect: NoSchedule
+    operator: Exists
+customRules:
+  # Validées en CI : falco -V (workflow Policies).
+  shopflow-rules.yaml: |-
+    # Règles Falco propres à ShopFlow (ADR 0017), chargées après les règles par défaut de Falco.
+    # Images des services : Go sur distroless (aucun shell) et Python slim. Un shell, un gestionnaire de
+    # paquets ou une écriture dans le système de fichiers de l'image y sont donc des signaux forts.
+    # Validées en CI (falco --validate) ; sur kind, la CI déclenche shopflow_shell_in_service_container.
+
+    - list: shopflow_package_managers
+      items: [apk, apt, apt-get, dpkg, pip, pip3, uv, dnf, yum, microdnf]
+
+    - macro: shopflow_service_container
+      condition: >
+        container and k8s.ns.name startswith "shopflow-" and k8s.ns.name != "shopflow-data"
+
+    - rule: shopflow_shell_in_service_container
+      desc: >
+        Un shell démarre dans un conteneur de service ShopFlow (kubectl exec, RCE). Aucun service n'en lance :
+        c'est soit une intervention manuelle à tracer, soit une compromission.
+      condition: >
+        spawned_process and shopflow_service_container and proc.name in (shell_binaries)
+      output: >
+        Shell dans un conteneur de service (user=%user.name cmdline=%proc.cmdline parent=%proc.pname
+        namespace=%k8s.ns.name pod=%k8s.pod.name container=%container.name image=%container.image.repository)
+      priority: WARNING
+      tags: [shopflow, container, shell, mitre_execution, T1059]
+
+    - rule: shopflow_package_manager_in_service_container
+      desc: >
+        Un gestionnaire de paquets s'exécute dans un conteneur de service : les images sont immuables,
+        installer un paquet à chaud est un signe d'intrusion ou de dérive.
+      condition: >
+        spawned_process and shopflow_service_container and proc.name in (shopflow_package_managers)
+      output: >
+        Gestionnaire de paquets dans un conteneur de service (cmdline=%proc.cmdline namespace=%k8s.ns.name
+        pod=%k8s.pod.name image=%container.image.repository)
+      priority: ERROR
+      tags: [shopflow, container, mitre_persistence, T1072]
+
+    - rule: shopflow_write_outside_tmp_in_service_container
+      desc: >
+        Écriture hors de /tmp dans un conteneur de service : leur système de fichiers racine est en lecture
+        seule, une telle écriture vise un volume monté de façon inattendue.
+      condition: >
+        open_write and shopflow_service_container and not fd.name startswith /tmp/
+        and not fd.name startswith /dev/ and not fd.name startswith /proc/self/
+      output: >
+        Écriture inattendue (file=%fd.name cmdline=%proc.cmdline namespace=%k8s.ns.name pod=%k8s.pod.name
+        image=%container.image.repository)
+      priority: WARNING
+      tags: [shopflow, filesystem, mitre_defense_evasion]

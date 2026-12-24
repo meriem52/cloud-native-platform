@@ -7,6 +7,14 @@ secretEnv:
   DATABASE_URL:
     secretName: orders-database
     key: url
+# Secret orders-database projeté depuis le magasin du cluster (Secrets Manager sur EKS, ADR 0017).
+# La clé distante dépend de l'environnement (values-<env>.yaml).
+externalSecrets:
+  secrets:
+    orders-database:
+      remoteKey: shopflow-dev-orders/connection
+      template:
+        url: "postgres://{{ .username }}:{{ .password }}@{{ .host }}:{{ .port }}/{{ .dbname }}?sslmode={{ .sslmode }}"
 resources:
   requests:
     cpu: 100m
