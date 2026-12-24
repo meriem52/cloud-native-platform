@@ -26,6 +26,14 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 app.kubernetes.io/version: {{ include "microservice.imageTag" . | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: shopflow
+{{- with .Values.cost }}
+{{- with .team }}
+shopflow.io/team: {{ . | quote }}
+{{- end }}
+{{- with .costCenter }}
+shopflow.io/cost-center: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- end -}}
 
 {{- define "microservice.serviceAccountName" -}}

@@ -1,0 +1,103 @@
+name: Developer portal
+
+# Portail développeur (J53, J54, ADR 0026), vérifié sans instance Backstage :
+# - catalogue : forme des entités et relations résolues (tools/backstage) ;
+# - TechDocs : chaque site (système et services) se construit en mode strict ;
+# - golden path : le gabarit rendu compile, passe ses tests, se déploie avec le chart et produit une
+#   image non root.
+
+on:
+  pull_request:
+    paths:
+      - "catalog-info.yaml"
+      - "mkdocs.yml"
+      - "docs/**"
+      - "services/*/catalog-info.yaml"
+      - "services/*/mkdocs.yml"
+      - "services/*/docs/**"
+      - "services/*/README.md"
+      - "templates/**"
+      - "tools/backstage/**"
+      - "deploy/helm/microservice/**"
+      - "scripts/golden-path-test.sh"
+      - ".github/workflows/backstage.yml"
+  push:
+    branches: [main]
+    paths:
+      - "catalog-info.yaml"
+      - "mkdocs.yml"
+      - "docs/**"
+      - "services/*/catalog-info.yaml"
+      - "services/*/mkdocs.yml"
+      - "services/*/docs/**"
+      - "services/*/README.md"
+      - "templates/**"
+      - "tools/backstage/**"
+      - "deploy/helm/microservice/**"
+      - "scripts/golden-path-test.sh"
+      - ".github/workflows/backstage.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalog:
+    name: catalog entities and TechDocs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TECHDOCS_CORE_VERSION: 2.0.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml pytest ruff "mkdocs-techdocs-core==${TECHDOCS_CORE_VERSION}"
+      - name: Validator lint and tests
+        run: ruff check tools/backstage && ruff format --check tools/backstage && python -m pytest -q tools/backstage/tests
+      - name: Catalog entities and relations
+        run: python tools/backstage/validate_catalog.py
+      - name: TechDocs sites build in strict mode
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: |
+          mkdocs build --strict -q -d "$RUNNER_TEMP/site/shopflow"
+          for f in services/*/mkdocs.yml; do
+            svc=$(basename "$(dirname "$f")")
+            (cd "services/${svc}" && mkdocs build --strict -q -d "$RUNNER_TEMP/site/${svc}")
+          done
+          ls "$RUNNER_TEMP/site"
+
+  golden-path:
+    name: golden path renders, builds and deploys
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KUBECONFORM_VERSION: v0.7.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26"
+          cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.19.0
+      - name: Install kubeconform
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin" kubeconform
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          pip install pyyaml
+      - name: Render, build, test and deploy the template
+        env:
+          DOCKER_BUILD: "1"
+        run: ./scripts/golden-path-test.sh

@@ -1,0 +1,447 @@
+# Généré par scripts/observability-generate.sh depuis deploy/observability/dashboards/ : ne pas éditer.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-finops-costs
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: ShopFlow
+data:
+  finops-costs.json: |
+    {
+      "uid": "shopflow-costs",
+      "title": "ShopFlow — coûts (FinOps)",
+      "tags": [
+        "shopflow",
+        "finops",
+        "opencost"
+      ],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "editable": false,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "namespace",
+            "label": "Namespace",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "query": {
+              "query": "label_values(kube_pod_labels, namespace)",
+              "refId": "var"
+            },
+            "definition": "label_values(kube_pod_labels, namespace)",
+            "refresh": 2,
+            "includeAll": true,
+            "multi": true,
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            }
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Coût mensuel estimé du cluster",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 8,
+            "x": 0,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "none"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(node_total_hourly_cost) * 730",
+              "legendFormat": "",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Coût mensuel des charges ShopFlow",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 8,
+            "x": 8,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "none"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)) * on (namespace, pod) group_left max by (namespace, pod) (kube_pod_labels{namespace=~\"shopflow-.*\"})) * 730",
+              "legendFormat": "",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Capacité inutilisée (coût des nœuds non alloué)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 8,
+            "x": 16,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.5
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "none"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum(node_total_hourly_cost) - sum((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)))) * 730",
+              "legendFormat": "",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Coût horaire par équipe (shopflow.io/team)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (label_shopflow_io_team) ((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)) * on (namespace, pod) group_left (label_shopflow_io_team) max by (namespace, pod, label_shopflow_io_team) (kube_pod_labels{namespace=~\"$namespace\"}))",
+              "legendFormat": "{{label_shopflow_io_team}}",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Coût horaire par service",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (label_app_kubernetes_io_name) ((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)) * on (namespace, pod) group_left (label_app_kubernetes_io_name) max by (namespace, pod, label_app_kubernetes_io_name) (kube_pod_labels{namespace=~\"$namespace\"}))",
+              "legendFormat": "{{label_app_kubernetes_io_name}}",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Coût horaire par namespace (environnement)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 13
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (namespace) ((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)) * on (namespace, pod) group_left max by (namespace, pod) (kube_pod_labels{namespace=~\"$namespace\"}))",
+              "legendFormat": "{{namespace}}",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Efficacité : CPU utilisé / CPU réservé par service",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 13
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (container) (rate(container_cpu_usage_seconds_total{namespace=~\"$namespace\",container!=\"\"}[$__rate_interval])) / sum by (container) (kube_pod_container_resource_requests{namespace=~\"$namespace\",resource=\"cpu\"})",
+              "legendFormat": "{{container}}",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Pods sans équipe déclarée (coût non attribué)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 21
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum((sum by (namespace, pod) (container_cpu_allocation * on (node) group_left node_cpu_hourly_cost) + sum by (namespace, pod) (container_memory_allocation_bytes / 1024 / 1024 / 1024 * on (node) group_left node_ram_hourly_cost)) * on (namespace, pod) group_left max by (namespace, pod) (kube_pod_labels{namespace=~\"$namespace\",label_shopflow_io_team=\"\"}))",
+              "legendFormat": "non attribué",
+              "refId": "A",
+              "exemplar": false
+            }
+          ]
+        }
+      ]
+    }

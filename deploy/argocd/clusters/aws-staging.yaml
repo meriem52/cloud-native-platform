@@ -1,0 +1,10 @@
+# Cluster EKS de staging, déployé par l'Argo CD central (scripts/argocd-cluster-add.sh aws-staging).
+# Seuls le nom et les labels sont versionnés : l'endpoint, l'AC et le rôle IAM viennent de la sortie
+# Terraform argocd_cluster de la racine ci-dessous.
+name: aws-staging
+terraformRoot: infra/terraform/envs/staging
+labels:
+  # Add-ons plateforme : values-aws.yaml, manifests/aws et deploy/platform/clusters/aws-staging.
+  shopflow.io/profile: aws
+  # Services : values-staging.yaml puis values-aws-staging.yaml, namespace shopflow-staging.
+  shopflow.io/env: staging

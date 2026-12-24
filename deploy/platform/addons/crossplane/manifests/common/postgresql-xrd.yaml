@@ -1,0 +1,55 @@
+# API en libre-service (golden path des données) : une équipe déclare une PostgreSQLInstance dans le
+# namespace de son service ; la plateforme choisit le moteur, le chiffrement, le réseau et les sauvegardes.
+# Le Secret <nom>-connection (address, port, username, password) apparaît dans le même namespace.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresqlinstances.platform.shopflow.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scope: Namespaced
+  group: platform.shopflow.io
+  names:
+    kind: PostgreSQLInstance
+    plural: postgresqlinstances
+  defaultCompositionRef:
+    name: postgresqlinstances-aws-rds
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - {name: SIZE, type: string, jsonPath: .spec.size}
+        - {name: ENDPOINT, type: string, jsonPath: .status.endpoint}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [size]
+              properties:
+                size:
+                  description: "Gabarit : small (db.t4g.micro), medium (db.t4g.medium), large (db.r7g.large)."
+                  type: string
+                  enum: [small, medium, large]
+                storageGB:
+                  description: Stockage initial ; RDS l'étend seul jusqu'à 4 fois cette valeur.
+                  type: integer
+                  minimum: 20
+                  maximum: 500
+                  default: 20
+                highAvailability:
+                  description: Instance de secours dans une autre zone (Multi-AZ).
+                  type: boolean
+                  default: false
+                databaseName:
+                  type: string
+                  pattern: "^[a-z][a-z0-9_]{0,62}$"
+                  default: app
+            status:
+              type: object
+              properties:
+                endpoint:
+                  type: string

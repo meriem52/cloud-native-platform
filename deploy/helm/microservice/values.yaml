@@ -115,6 +115,12 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 0
 
+# Répartition des coûts (FinOps, ADR 0024) : labels shopflow.io/team et shopflow.io/cost-center posés
+# sur toutes les ressources et les pods, repris par kube-state-metrics et OpenCost.
+cost:
+  team: ""
+  costCenter: shopflow
+
 # Déploiement progressif Argo Rollouts (ADR 0018) : un Rollout reprend le gabarit de pod du
 # Deployment (workloadRef), le Deployment est réduit à zéro au fil du canary. Les étapes alternent
 # poids (part des réplicas sur la nouvelle version) et pauses ; l'analyse Prometheus tourne en

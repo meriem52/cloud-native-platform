@@ -27,3 +27,7 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0020](0020-chaos-engineering.md) | Chaos engineering avec Chaos Mesh | accepté |
 | [0021](0021-sauvegarde-et-reprise-velero.md) | Sauvegarde et reprise avec Velero (RPO et RTO) | accepté |
 | [0022](0022-environnements-de-preview.md) | Environnements de preview par pull request | accepté |
+| [0023](0023-multi-cluster-et-promotion.md) | Multi-cluster : staging sur son propre cluster et promotion dev → staging → prod | accepté |
+| [0024](0024-finops-opencost.md) | FinOps : OpenCost, labels de coûts et tableau de bord par équipe | accepté |
+| [0025](0025-bases-en-libre-service-crossplane.md) | Bases PostgreSQL en libre-service avec Crossplane | accepté |
+| [0026](0026-portail-developpeur-backstage.md) | Portail développeur : catalogue Backstage, TechDocs et golden path | accepté |

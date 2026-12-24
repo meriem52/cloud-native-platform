@@ -3,7 +3,8 @@
 Deux opérations, toujours via une pull request (jamais de push direct sur main) :
 
 - ``set-tag`` : après un build sur main, pointe l'environnement ``dev`` sur l'image ``sha-<commit>``.
-- ``copy`` : promeut vers ``prod`` exactement le tag validé en ``dev``.
+- ``copy`` : promeut exactement le tag validé d'un environnement vers le suivant, dans l'ordre
+  ``dev`` → ``staging`` → ``prod`` : aucune image n'atteint la prod sans être passée par staging.
 
 Les commentaires et l'ordre des clés des fichiers YAML sont préservés (ruamel.yaml).
 """
@@ -20,7 +21,9 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 TAG_PATTERN = re.compile(r"^(sha-[0-9a-f]{40}|\d+\.\d+\.\d+)$")
-ENVIRONMENTS = ("dev", "prod")
+ENVIRONMENTS = ("dev", "staging", "prod")
+# Chemin de promotion : chaque environnement ne reçoit que ce que le précédent a validé.
+NEXT_ENVIRONMENT = {"dev": "staging", "staging": "prod"}
 
 
 class PromotionError(Exception):
@@ -90,6 +93,11 @@ def set_tag(root: Path, services: list[str], env: str, tag: str) -> list[Change]
 def copy(root: Path, services: list[str], source: str, target: str) -> list[Change]:
     if source == target:
         raise PromotionError("source et cible identiques")
+    expected = NEXT_ENVIRONMENT.get(source)
+    if target != expected:
+        raise PromotionError(
+            f"promotion {source} → {target} refusée : {source} ne promeut que vers {expected or 'rien'}"
+        )
     changes = []
     for svc in services:
         tag = read_tag(root, svc, source)

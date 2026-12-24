@@ -8,7 +8,27 @@ d'exemple (une plateforme de commandes, « ShopFlow ») déployés sur Kubernete
 entièrement décrite en Terraform, une livraison GitOps avec Argo CD, une observabilité unifiée
 OpenTelemetry, et une chaîne d'approvisionnement logicielle sécurisée (SBOM, signature, policy-as-code).
 
-Le projet avance par incréments quotidiens : voir la [feuille de route](ROADMAP.md).
+Le projet a été construit par incréments quotidiens : voir la [feuille de route](ROADMAP.md) (58 étapes,
+toutes livrées), l'[architecture C4](docs/architecture/README.md), les [26 ADR](docs/adr/README.md) et le
+[guide de démonstration](docs/demo.md).
+
+## En bref
+
+- **4 microservices** (Go, Python) : saga de commande sur NATS JetStream avec outbox PostgreSQL.
+- **Infrastructure as code** : Terraform (VPC, EKS, RDS, Karpenter, Pod Identity, S3, KMS), deux
+  environnements (`dev`, `staging`), modules testés (`terraform test`), Checkov, tflint, conftest.
+- **GitOps** : Argo CD app-of-apps, add-ons par profil de cluster, services par environnement,
+  previews par pull request, promotion dev → staging → prod par PR.
+- **Livraison progressive** : canary Argo Rollouts piloté par l'analyse Prometheus des SLO.
+- **Observabilité** : OpenTelemetry de bout en bout, Prometheus, Loki, Tempo, Grafana, SLO as code
+  (Sloth), alertes multi-fenêtres, runbooks.
+- **Sécurité** : images signées (Cosign keyless), SBOM, provenance SLSA 3, Trivy, Kyverno (CEL),
+  External Secrets, NetworkPolicies zero trust, Pod Security `restricted`, Falco.
+- **Fiabilité** : tests de charge k6 avec seuils SLO, Chaos Mesh, Velero (RPO/RTO), KEDA.
+- **Plateforme interne** : catalogue Backstage, TechDocs, golden path testé, bases en libre-service
+  (Crossplane), FinOps (OpenCost).
+- **CI** : GitHub Actions (actions épinglées par SHA, OIDC, Scorecard) et Jenkins (JCasC, agents
+  Kubernetes éphémères, BuildKit rootless), e2e sur kind.
 
 ## Architecture cible
 
@@ -57,18 +77,23 @@ flowchart LR
 ├── services/        # Code des microservices (un dossier par service)
 ├── deploy/
 │   ├── helm/        # Chart générique et values par service/environnement
-│   └── gitops/      # Applications Argo CD (app-of-apps, ApplicationSets)
+│   ├── argocd/      # App-of-apps, projets et ApplicationSets (add-ons, services, previews)
+│   ├── platform/    # Add-ons de cluster par profil et valeurs par cluster
+│   ├── observability/ # SLO (Sloth), tableaux de bord, tests d'alertes
+│   ├── chaos/       # Expériences Chaos Mesh
+│   └── previews/    # Socle des environnements de preview
 ├── ci/jenkins/      # Contrôleur Jenkins as code (image, plugins, JCasC)
 ├── infra/
-│   └── terraform/   # modules/ réutilisables et envs/ (dev, staging, prod)
-├── platform/        # Add-ons du cluster : observabilité, sécurité, policies
+│   └── terraform/   # modules/ réutilisables et envs/ (dev, staging)
+├── policy/          # Règles conftest (Rego) sur Terraform
+├── templates/       # Golden path Backstage (nouveau microservice)
+├── tests/load/      # Tests de charge k6
 ├── docs/
+│   ├── architecture/ # Vues C4
 │   ├── adr/         # Architecture Decision Records
 │   └── runbooks/    # Procédures d'exploitation
 └── .github/         # Workflows CI/CD et modèles
 ```
-
-Les dossiers apparaissent au fil des incréments de la feuille de route.
 
 ## Démarrage
 

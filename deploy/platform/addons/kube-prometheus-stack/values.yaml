@@ -160,6 +160,11 @@ grafana:
             urlDisplayLabel: Voir la trace
 
 kube-state-metrics:
+  # Labels repris dans kube_pod_labels / kube_namespace_labels : coût par équipe et par service
+  # (tableau de bord « ShopFlow — coûts », ADR 0024).
+  metricLabelsAllowlist:
+    - pods=[app.kubernetes.io/name,shopflow.io/team,shopflow.io/cost-center]
+    - namespaces=[shopflow.io/env]
   resources:
     requests: {cpu: 20m, memory: 64Mi}
     limits: {memory: 256Mi}

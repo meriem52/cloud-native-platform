@@ -5,6 +5,9 @@ locals {
     environment = local.environment
     managed-by  = "terraform"
     repository  = "github.com/meriem52/cloud-native-platform"
+    # Répartition des coûts (ADR 0024) : mêmes clés que les labels Kubernetes shopflow.io/*.
+    team        = "platform"
+    cost-center = "shopflow"
   }
 }
 
@@ -100,6 +103,18 @@ resource "aws_secretsmanager_secret" "jenkins" {
   description             = "Jenkins : admin-user, admin-password, github-token"
   kms_key_id              = aws_kms_key.ci_secrets.arn
   recovery_window_in_days = 7
+}
+
+# Bases PostgreSQL en libre-service par Crossplane (ADR 0025) : réseau imposé et identité du fournisseur.
+module "crossplane_rds" {
+  source = "../../modules/crossplane-rds"
+
+  name                       = "shopflow-${local.environment}"
+  cluster_name               = module.eks.cluster_name
+  vpc_id                     = module.network.vpc_id
+  subnet_ids                 = module.network.data_subnet_ids
+  allowed_security_group_ids = [module.eks.cluster_security_group_id]
+  tags                       = local.tags
 }
 
 # DNS public du cluster : zone déléguée, external-dns et cert-manager (DNS-01) avec Pod Identity.

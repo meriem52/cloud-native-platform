@@ -1,0 +1,13 @@
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 65
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: staging
+
+rollout:
+  enabled: true

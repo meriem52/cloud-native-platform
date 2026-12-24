@@ -150,3 +150,13 @@ module "github_oidc" {
   state_bucket_arn  = aws_s3_bucket.state.arn
   state_kms_key_arn = aws_kms_key.state.arn
 }
+
+# FinOps (J56, ADR 0024) : tags de répartition des coûts activés une fois par compte, pour que Cost
+# Explorer et les rapports de facturation ventilent par environnement, équipe et centre de coût.
+# Un tag n'est activable qu'après être apparu sur une ressource facturée (jusqu'à 24 h).
+resource "aws_ce_cost_allocation_tag" "this" {
+  for_each = toset(var.cost_allocation_tags)
+
+  tag_key = each.value
+  status  = "Active"
+}

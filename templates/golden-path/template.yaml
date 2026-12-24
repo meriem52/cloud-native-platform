@@ -1,0 +1,84 @@
+# Golden path ShopFlow (J54, ADR 0026) : un nouveau microservice Go prêt pour la production en une PR.
+# Le gabarit (skeleton/) est rendu par Backstage puis testé en CI par scripts/golden-path-test.sh,
+# qui le rend avec des valeurs d'exemple, compile, teste, construit l'image et rend le chart.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: shopflow-go-service
+  title: Microservice Go ShopFlow
+  description: >-
+    Service HTTP Go avec sondes, arrêt gracieux, OpenTelemetry, image distroless, déploiement GitOps
+    dev → staging → prod avec canary, fiche Backstage et TechDocs.
+  tags: [go, recommended, golden-path]
+spec:
+  owner: group:platform
+  type: service
+  parameters:
+    - title: Service
+      required: [name, description, owner, team]
+      properties:
+        name:
+          title: Nom
+          type: string
+          description: Nom DNS court, unique dans services/ (ex. payments).
+          pattern: "^[a-z][a-z0-9-]{1,28}[a-z0-9]$"
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          maxLength: 120
+        owner:
+          title: Équipe propriétaire
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        team:
+          title: Équipe (répartition des coûts)
+          type: string
+          enum: [platform, commerce, fulfillment]
+  steps:
+    - id: service
+      name: Code du service
+      action: fetch:template
+      input:
+        url: ./skeleton/service
+        targetPath: ./services/${{ parameters.name }}
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          team: ${{ parameters.team }}
+    - id: values
+      name: Valeurs de déploiement
+      action: fetch:template
+      input:
+        url: ./skeleton/values
+        targetPath: ./deploy/helm/values/${{ parameters.name }}
+        values:
+          name: ${{ parameters.name }}
+          team: ${{ parameters.team }}
+    - id: pr
+      name: Pull request
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=meriem52&repo=cloud-native-platform
+        branchName: feat/new-service-${{ parameters.name }}
+        title: "feat(platform): add the ${{ parameters.name }} service from the golden path"
+        description: |
+          Service `${{ parameters.name }}` créé par le golden path : ${{ parameters.description }}
+          Propriétaire : ${{ parameters.owner }}.
+    - id: register
+      name: Enregistrement dans le catalogue
+      action: catalog:register
+      input:
+        catalogInfoUrl: https://github.com/meriem52/cloud-native-platform/blob/main/services/${{ parameters.name }}/catalog-info.yaml
+        optional: true
+  output:
+    links:
+      - title: Pull request
+        url: ${{ steps.pr.output.remoteUrl }}
+      - title: Fiche du service
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

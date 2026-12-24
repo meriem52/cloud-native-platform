@@ -2,7 +2,8 @@
 # (cluster distant × service) ailleurs (<service>-<cluster>, ex. gateway-aws-dev).
 # Les services sont découverts dans deploy/helm/values/<service> : ajouter un dossier suffit à déployer un nouveau service.
 # - dev  : synchro automatique, prune et self-heal, hook PostSync de smoke test ;
-# - prod : synchro manuelle (promotion explicite), pas de prune automatique.
+# - staging : cluster aws-staging, synchro automatique (les tags y arrivent par promotion depuis dev) ;
+# - prod : synchro manuelle (promotion explicite depuis staging), pas de prune automatique.
 # Les sync waves ordonnent le déploiement : services métier d'abord, gateway en dernier.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -40,11 +41,11 @@ spec:
                 matchLabels:
                   argocd.argoproj.io/secret-type: cluster
                 matchExpressions:
-                  - {key: shopflow.io/env, operator: In, values: [dev, prod]}
+                  - {key: shopflow.io/env, operator: In, values: [dev, staging, prod]}
               values:
                 env: '{{ index .metadata.labels "shopflow.io/env" }}'
                 target: "{{ .name }}"
-                autoSync: '{{ eq (index .metadata.labels "shopflow.io/env") "dev" }}'
+                autoSync: '{{ ne (index .metadata.labels "shopflow.io/env") "prod" }}'
                 chaos: '{{ if eq (index .metadata.labels "shopflow.io/env") "prod" }}disabled{{ else }}enabled{{ end }}'
           - git:
               repoURL: https://github.com/meriem52/cloud-native-platform.git

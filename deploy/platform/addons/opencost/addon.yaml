@@ -1,0 +1,9 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# OpenCost : coût des charges par namespace, service et équipe, à partir de Prometheus (ADR 0024).
+name: opencost
+namespace: opencost
+manifests: false
+chart:
+  repoURL: https://opencost.github.io/opencost-helm-chart
+  name: opencost
+  version: 2.5.37

@@ -9,3 +9,6 @@ networkPolicy:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: gateway
+# Équipe propriétaire, pour la répartition des coûts (ADR 0024) et le catalogue Backstage.
+cost:
+  team: commerce

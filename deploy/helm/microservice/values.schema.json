@@ -51,6 +51,14 @@
         "maxReplicas": {"type": "integer", "minimum": 1}
       }
     },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "team": {"type": "string", "pattern": "^([a-z][a-z0-9-]{1,30})?$"},
+        "costCenter": {"type": "string", "pattern": "^([a-z][a-z0-9-]{1,30})?$"}
+      }
+    },
     "rollout": {
       "type": "object",
       "properties": {

@@ -3,8 +3,9 @@ name: Promotion
 # Promotion GitOps des images, toujours par pull request (Argo CD suit main) :
 # - après chaque publication d'images sur main : PR qui pointe dev sur sha-<commit>
 #   pour les services effectivement reconstruits ;
-# - à la demande (workflow_dispatch) : PR qui promeut vers prod les tags validés en dev,
-#   soumise à revue (CODEOWNERS / protection de branche).
+# - à la demande (workflow_dispatch) : PR qui promeut les tags validés vers l'environnement suivant,
+#   dev → staging (cluster aws-staging) puis staging → prod, soumise à revue (CODEOWNERS / protection
+#   de branche). Une image n'atteint jamais la prod sans être passée par staging (ADR 0023).
 
 on:
   workflow_run:
@@ -13,8 +14,14 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      target:
+        description: "Environnement cible : staging (depuis dev) ou prod (depuis staging)"
+        required: true
+        type: choice
+        options: [staging, prod]
+        default: staging
       services:
-        description: "Services à promouvoir vers prod (séparés par des espaces, vide = tous)"
+        description: "Services à promouvoir (séparés par des espaces, vide = tous)"
         required: false
         default: ""
   pull_request:
@@ -95,8 +102,8 @@ jobs:
           labels: promotion,env:dev
           delete-branch: true
 
-  promote-prod:
-    name: Promote dev to prod
+  promote-next:
+    name: Promote to the next environment
     needs: test
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -112,18 +119,22 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r tools/promote/requirements.txt
-      - name: Copy dev tags to prod
+      - name: Copy the validated tags to the target
+        id: copy
         env:
           SERVICES: ${{ inputs.services }}
+          TARGET: ${{ inputs.target }}
         run: |
+          source=$([ "$TARGET" = prod ] && echo staging || echo dev)
+          echo "source=${source}" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086
-          python tools/promote/promote.py --summary-file /tmp/summary.md copy --from dev --to prod $SERVICES
+          python tools/promote/promote.py --summary-file /tmp/summary.md copy --from "$source" --to "$TARGET" $SERVICES
       - name: Open the promotion PR (review required)
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         with:
-          branch: promote/prod-${{ github.run_id }}
-          commit-message: "chore(release): promote dev images to prod"
-          title: "chore(release): promote dev images to prod"
+          branch: promote/${{ inputs.target }}-${{ github.run_id }}
+          commit-message: "chore(release): promote ${{ steps.copy.outputs.source }} images to ${{ inputs.target }}"
+          title: "chore(release): promote ${{ steps.copy.outputs.source }} images to ${{ inputs.target }}"
           body-path: /tmp/summary.md
-          labels: promotion,env:prod
+          labels: promotion,env:${{ inputs.target }}
           delete-branch: true

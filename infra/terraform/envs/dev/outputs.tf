@@ -87,3 +87,13 @@ output "velero_role_arn" {
   description = "Rôle IAM du ServiceAccount velero/velero."
   value       = module.backup.velero_role_arn
 }
+
+output "crossplane" {
+  description = "Réseau et identité des bases Crossplane (scripts/crossplane-environment.sh aws-dev)."
+  value = {
+    region               = var.region
+    db_subnet_group_name = module.crossplane_rds.db_subnet_group_name
+    security_group_id    = module.crossplane_rds.security_group_id
+    provider_role_arn    = module.crossplane_rds.provider_role_arn
+  }
+}

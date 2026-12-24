@@ -1,0 +1,14 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files). Propre au profil aws.
+# Crossplane : bases PostgreSQL en libre-service par une ressource Kubernetes namespacée (ADR 0025).
+# API (XRD) dans manifests/common, fournisseur AWS RDS et composition dans manifests/aws, réseau du
+# cluster (EnvironmentConfig) dans clusters/<cluster>/manifests/crossplane. Sur kind, la CI installe
+# le seul cœur et l'API (scripts/delivery-e2e.sh).
+name: crossplane
+namespace: crossplane-system
+manifests: true
+commonManifests: true
+clusterManifests: true
+chart:
+  repoURL: https://charts.crossplane.io/stable
+  name: crossplane
+  version: 2.5.0

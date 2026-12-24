@@ -23,6 +23,8 @@ on:
       - "scripts/observability-e2e.sh"
       - "scripts/delivery-e2e.sh"
       - "deploy/previews/**"
+      - "deploy/crossplane/**"
+      - "scripts/crossplane-environment.sh"
       - "deploy/chaos/**"
       - "deploy/helm/microservice/templates/rollout.yaml"
       - "deploy/helm/microservice/templates/scaledobject.yaml"
@@ -43,6 +45,8 @@ on:
       - "scripts/observability-e2e.sh"
       - "scripts/delivery-e2e.sh"
       - "deploy/previews/**"
+      - "deploy/crossplane/**"
+      - "scripts/crossplane-environment.sh"
       - "deploy/chaos/**"
       - "deploy/helm/microservice/templates/rollout.yaml"
       - "deploy/helm/microservice/templates/scaledobject.yaml"
@@ -117,6 +121,7 @@ jobs:
       - name: Render every add-on for each cluster profile
         run: |
           ./scripts/platform-render.sh aws-dev aws "$RUNNER_TEMP/aws-dev"
+          ./scripts/platform-render.sh aws-staging aws "$RUNNER_TEMP/aws-staging"
           ./scripts/platform-render.sh local local "$RUNNER_TEMP/local"
       - name: Rendered manifests are valid
         env:
@@ -124,7 +129,25 @@ jobs:
         run: |
           kubeconform -strict -summary -ignore-missing-schemas -schema-location default \
             -schema-location "${CRD_SCHEMAS}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            "$RUNNER_TEMP/aws-dev" "$RUNNER_TEMP/local"
+            "$RUNNER_TEMP/aws-dev" "$RUNNER_TEMP/aws-staging" "$RUNNER_TEMP/local"
+      - name: Crossplane network config is generated from the Terraform output
+        run: |
+          echo '{"region":"eu-west-3","db_subnet_group_name":"shopflow-dev-crossplane",
+            "security_group_id":"sg-0123456789abcdef0","provider_role_arn":"arn:aws:iam::1:role/x"}' > "$RUNNER_TEMP/xp.json"
+          TF_OUTPUT_FILE="$RUNNER_TEMP/xp.json" ./scripts/crossplane-environment.sh aws-dev
+          f=deploy/platform/clusters/aws-dev/manifests/crossplane/environment.yaml
+          test "$(yq '.data.securityGroupIds[0]' "$f")" = sg-0123456789abcdef0
+          test "$(yq '.data.dbSubnetGroupName' "$f")" = shopflow-dev-crossplane
+          echo '{"region":"eu-west-3"}' > "$RUNNER_TEMP/bad.json"
+          if TF_OUTPUT_FILE="$RUNNER_TEMP/bad.json" ./scripts/crossplane-environment.sh aws-dev; then exit 1; fi
+          git checkout -- "$f"
+      - name: Staging cluster values only differ by cluster identity (names, domain, sizing)
+        run: |
+          # Chaque cluster aws a les mêmes add-ons ; ses valeurs propres nomment ses ressources AWS.
+          test "$(ls deploy/platform/clusters/aws-dev)" = "$(ls deploy/platform/clusters/aws-staging)"
+          grep -rq 'shopflow-staging' "$RUNNER_TEMP/aws-staging/karpenter.yaml"
+          if grep -rn 'aws-dev\|shopflow-dev\|dev\.shopflow\.example\.com\|envs/dev' deploy/platform/clusters/aws-staging; then exit 1; fi
+          test "$(yq '.labels["shopflow.io/env"]' deploy/argocd/clusters/aws-staging.yaml)" = staging
       - name: aws profile wires Route53, Pod Identity and Let's Encrypt
         # Les ServiceAccounts doivent être ceux liés aux rôles IAM par infra/terraform/modules/platform-dns.
         run: |

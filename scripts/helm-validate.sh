@@ -15,7 +15,7 @@ helm unittest "$CHART"
 
 for values_dir in "${ROOT}"/deploy/helm/values/*/; do
   svc="$(basename "$values_dir")"
-  for env in dev prod; do
+  for env in dev staging prod; do
     helm template "$svc" "$CHART" --namespace shopflow --kube-version "$KUBE_VERSION" \
       -f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml" \
       --set smokeTest.enabled=true > "${OUT}/${svc}-${env}.yaml"
@@ -38,7 +38,7 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
   # Argo CD ignore un fichier de valeurs absent : un nom mal orthographié passerait inaperçu.
   for f in "${values_dir}"values-*.yaml; do
     target="$(basename "$f" .yaml)"; target="${target#values-}"
-    [[ "$target" == dev || "$target" == prod || -f "${ROOT}/deploy/argocd/clusters/${target}.yaml" ]] \
+    [[ "$target" == dev || "$target" == staging || "$target" == prod || -f "${ROOT}/deploy/argocd/clusters/${target}.yaml" ]] \
       || { echo "error: ${f}: '${target}' is neither an environment nor a cluster" >&2; exit 1; }
   done
 done

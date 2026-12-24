@@ -1,0 +1,12 @@
+# Cluster aws-staging (infra/terraform/envs/staging) : valeurs propres au cluster, appliquées après values.yaml.
+settings:
+  # Égal à var.cluster_name de envs/staging : les droits EC2 du contrôleur sont conditionnés au tag
+  # kubernetes.io/cluster/<nom>.
+  clusterName: shopflow-staging
+  # File SQS du module eks (output karpenter_interruption_queue) : drain dès l'avis d'interruption Spot.
+  interruptionQueue: shopflow-staging-karpenter
+controller:
+  env:
+    # EKS Pod Identity ne fournit que les identifiants : la région du SDK vient de l'environnement.
+    - name: AWS_REGION
+      value: eu-west-3

@@ -1,0 +1,23 @@
+# Valeurs communes de ${{ values.name }} (chart deploy/helm/microservice), créées par le golden path.
+nameOverride: ${{ values.name }}
+image:
+  repository: ghcr.io/meriem52/shopflow-${{ values.name }}
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+    ephemeral-storage: 64Mi
+  limits:
+    memory: 128Mi
+    ephemeral-storage: 256Mi
+telemetry:
+  enabled: true
+# Seule la gateway appelle le service ; il n'ouvre aucune sortie hors collector.
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+cost:
+  team: ${{ values.team }}

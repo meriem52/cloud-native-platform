@@ -1,0 +1,24 @@
+# Composant Backstage du service catalog (ADR 0026) : propriétaire, API, dépendances et annotations
+# qui relient la fiche au code, à Argo CD, à Kubernetes, à Grafana et aux TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: catalog
+  description: "Catalogue produits (Go) : liste et détail des produits."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/catalog/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=catalog
+    argocd/app-selector: shopflow.io/service=catalog
+    grafana/dashboard-selector: tags @> 'shopflow'
+    prometheus.io/rule: job="shopflow/catalog"
+  tags: [go, http]
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/tree/main/deploy/helm/values/catalog
+      title: Valeurs de déploiement
+spec:
+  type: service
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow

@@ -1,0 +1,34 @@
+# Cluster aws-staging (infra/terraform/envs/staging) : valeurs propres au cluster, appliquées après
+# values.yaml et values-aws.yaml.
+extraEnv:
+  # EKS Pod Identity ne fournit que les identifiants : la région du SDK vient de l'environnement.
+  - name: AWS_REGION
+    value: eu-west-3
+# Certificat wildcard du Gateway partagé (listener https, manifests/aws de l'add-on envoy-gateway),
+# émis par Let's Encrypt en DNS-01 dans la zone du cluster. Les noms suivent var.domain_name de envs/staging.
+# Déclaré ici et non dans les manifestes du profil : le domaine est propre au cluster.
+extraObjects:
+  - |
+    apiVersion: cert-manager.io/v1
+    kind: Certificate
+    metadata:
+      name: shopflow-gateway
+      namespace: envoy-gateway-system
+      annotations:
+        # Après les CRD et le webhook de cert-manager (vague 0 de la même Application).
+        argocd.argoproj.io/sync-wave: "1"
+        argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    spec:
+      secretName: shopflow-gateway-tls
+      dnsNames:
+        - staging.shopflow.example.com
+        - "*.staging.shopflow.example.com"
+      privateKey:
+        algorithm: ECDSA
+        size: 256
+        rotationPolicy: Always
+      # letsencrypt-staging pour un essai : les limites de débit de la production sont strictes.
+      issuerRef:
+        group: cert-manager.io
+        kind: ClusterIssuer
+        name: letsencrypt-prod

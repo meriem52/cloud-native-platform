@@ -1,0 +1,5 @@
+# Cluster aws-dev : identifiant des coûts du cluster (agrégation multi-cluster dans Grafana).
+# clusterName désigne le domaine DNS du cluster pour le chart : il reste cluster.local.
+opencost:
+  exporter:
+    defaultClusterId: aws-dev

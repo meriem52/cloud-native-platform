@@ -44,3 +44,6 @@ keda:
     enabled: true
     stream: ORDERS
     consumer: inventory-order-created
+# Équipe propriétaire, pour la répartition des coûts (ADR 0024) et le catalogue Backstage.
+cost:
+  team: fulfillment

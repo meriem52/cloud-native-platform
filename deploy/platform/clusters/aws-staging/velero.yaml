@@ -1,0 +1,14 @@
+# Cluster aws-staging : bucket et région de sauvegarde créés par Terraform (module backup, sortie velero_bucket).
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: shopflow-staging-velero
+      default: true
+      config:
+        region: eu-west-3
+  volumeSnapshotLocation:
+    - name: default
+      provider: aws
+      config:
+        region: eu-west-3

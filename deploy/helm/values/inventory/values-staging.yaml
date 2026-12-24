@@ -1,0 +1,25 @@
+# Staging (cluster aws-staging, ADR 0023) : configuration de la prod à échelle réduite, synchro automatique ;
+# les étiquettes d'image y arrivent par promotion depuis dev (tools/promote).
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 65
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: staging
+
+# Même canary qu'en prod : une régression est arrêtée ici avant d'y arriver (ADR 0018).
+rollout:
+  enabled: true
+
+keda:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  cpuUtilization: 65

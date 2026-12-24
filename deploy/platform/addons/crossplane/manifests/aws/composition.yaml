@@ -1,0 +1,133 @@
+# Une PostgreSQLInstance devient une instance RDS PostgreSQL 17 : chiffrée, privée, sauvegardée 7 jours,
+# protégée contre la suppression, mot de passe généré. Crossplane v2 : la ressource managée vit dans le
+# namespace de la PostgreSQLInstance et y écrit elle-même le Secret <nom>-connection (address, port,
+# username, password, endpoint).
+# Réseau (sous-réseaux de données, groupe de sécurité) et région viennent de l'EnvironmentConfig
+# shopflow-rds du cluster (clusters/<cluster>/manifests/crossplane, sorties Terraform).
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgresqlinstances-aws-rds
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.shopflow.io/v1alpha1
+    kind: PostgreSQLInstance
+  mode: Pipeline
+  pipeline:
+    - step: environment
+      functionRef:
+        name: function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: shopflow-rds
+    - step: rds
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: instance
+            base:
+              apiVersion: rds.aws.m.upbound.io/v1beta1
+              kind: Instance
+              spec:
+                forProvider:
+                  engine: postgres
+                  engineVersion: "17"
+                  username: app
+                  autoGeneratePassword: true
+                  passwordSecretRef:
+                    key: password
+                  storageEncrypted: true
+                  storageType: gp3
+                  publiclyAccessible: false
+                  backupRetentionPeriod: 7
+                  deletionProtection: true
+                  skipFinalSnapshot: false
+                  copyTagsToSnapshot: true
+                  autoMinorVersionUpgrade: true
+                  performanceInsightsEnabled: true
+                  iamDatabaseAuthenticationEnabled: true
+                  applyImmediately: false
+                  tags:
+                    managed-by: crossplane
+                    project: shopflow
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: default
+            patches:
+              - type: FromEnvironmentFieldPath
+                fromFieldPath: region
+                toFieldPath: spec.forProvider.region
+              - type: FromEnvironmentFieldPath
+                fromFieldPath: dbSubnetGroupName
+                toFieldPath: spec.forProvider.dbSubnetGroupName
+              - type: FromEnvironmentFieldPath
+                fromFieldPath: securityGroupIds
+                toFieldPath: spec.forProvider.vpcSecurityGroupIds
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.size
+                toFieldPath: spec.forProvider.instanceClass
+                transforms:
+                  - type: map
+                    map:
+                      small: db.t4g.micro
+                      medium: db.t4g.medium
+                      large: db.r7g.large
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.storageGB
+                toFieldPath: spec.forProvider.allocatedStorage
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.storageGB
+                toFieldPath: spec.forProvider.maxAllocatedStorage
+                transforms:
+                  - type: math
+                    math:
+                      multiply: 4
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.highAvailability
+                toFieldPath: spec.forProvider.multiAz
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.databaseName
+                toFieldPath: spec.forProvider.dbName
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.finalSnapshotIdentifier
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-final"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.passwordSecretRef.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-password"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.writeConnectionSecretToRef.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-connection"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.labels[shopflow.io/team]
+                toFieldPath: spec.forProvider.tags.team
+              - type: ToCompositeFieldPath
+                fromFieldPath: status.atProvider.address
+                toFieldPath: status.endpoint
+    - step: ready
+      functionRef:
+        name: function-auto-ready
