@@ -1,0 +1,4 @@
+singleBinary:
+  persistence:
+    storageClass: shopflow-data
+    size: 50Gi

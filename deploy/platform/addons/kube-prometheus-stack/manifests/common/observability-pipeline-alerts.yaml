@@ -1,0 +1,50 @@
+# Alertes de la chaîne de télémétrie elle-même : sans elles, une panne du collector rendrait
+# silencieuses toutes les alertes SLO (aucune donnée = aucune alerte).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: observability-pipeline
+  namespace: observability
+spec:
+  groups:
+    - name: observability-pipeline
+      rules:
+        - alert: OtelCollectorDown
+          expr: up{job=~"otel-agent|otel-gateway"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            category: telemetry
+          annotations:
+            summary: "Collector {{ $labels.job }} injoignable ({{ $labels.pod }})"
+            description: "Les traces, métriques et logs des services de ce nœud ne sont plus collectés."
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/telemetry-pipeline.md
+        - alert: OtelCollectorExportFailures
+          expr: |
+            sum by (job, exporter) (
+                rate(otelcol_exporter_send_failed_spans_total[5m])
+              + rate(otelcol_exporter_send_failed_metric_points_total[5m])
+              + rate(otelcol_exporter_send_failed_log_records_total[5m])
+            ) > 0
+          for: 10m
+          labels:
+            severity: warning
+            category: telemetry
+          annotations:
+            summary: "{{ $labels.job }} n'arrive plus à exporter vers {{ $labels.exporter }}"
+            description: "Données de télémétrie perdues ou en retard depuis 10 minutes."
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/telemetry-pipeline.md
+        - alert: ShopflowMetricsMissing
+          # Aucune métrique applicative alors que des pods de services tournent : la chaîne
+          # services → agent → gateway → Prometheus est coupée quelque part.
+          expr: |
+            absent(http_server_request_duration_seconds_count{job=~"shopflow/.*"})
+            and on () count(kube_pod_status_ready{namespace=~"shopflow-.*",condition="true"}) > 0
+          for: 15m
+          labels:
+            severity: warning
+            category: telemetry
+          annotations:
+            summary: Aucune métrique HTTP des services ShopFlow
+            description: Les alertes SLO ne peuvent plus se déclencher tant que les métriques manquent.
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/telemetry-pipeline.md

@@ -47,3 +47,14 @@ app.kubernetes.io/part-of: shopflow
 {{- printf "%s:%s" .Values.image.repository (include "microservice.imageTag" .) -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Attributs de ressource OpenTelemetry : identifiant d'instance (nom du pod) puis attributs fournis.
+*/}}
+{{- define "microservice.otelResourceAttributes" -}}
+{{- $attrs := list "service.instance.id=$(K8S_POD_NAME)" -}}
+{{- range $k, $v := .Values.telemetry.resourceAttributes -}}
+{{- $attrs = append $attrs (printf "%s=%s" $k $v) -}}
+{{- end -}}
+{{- join "," $attrs -}}
+{{- end }}

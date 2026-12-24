@@ -16,16 +16,23 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [aws-load-balancer-controller](addons/aws-load-balancer-controller) | NLB des Services `loadBalancerClass: service.k8s.aws/nlb` | `kube-system` | non installé | NLB en cibles IP pour le `Gateway` |
 | [karpenter](addons/karpenter) | Nœuds EC2 des applications, créés et retirés à la demande | `kube-system` | non installé | `NodePool` `default` (Spot et à la demande, arm64 et amd64) |
 | [nats](addons/nats) | Bus d'événements JetStream des services | `shopflow-data` | non installé (NATS éphémère de [`deploy/dev`](../dev/data.yaml)) | 3 serveurs, un par zone, volumes EBS gp3 chiffrés |
+| [otel-agent](addons/otel-agent) | Collector OpenTelemetry par nœud : OTLP des services, logs des conteneurs, attributs Kubernetes | `observability` | valeurs communes | valeurs communes |
+| [otel-gateway](addons/otel-gateway) | Collector central : tail sampling, export vers Tempo, Prometheus et Loki | `observability` | 2 réplicas | 2 réplicas, PDB |
+| [kube-prometheus-stack](addons/kube-prometheus-stack) | Prometheus (récepteur OTLP), Alertmanager, Grafana, règles SLO et tableaux de bord | `observability` | rétention 1 j, volume 3 Gi | 2 Prometheus, 3 Alertmanager, EBS chiffré |
+| [loki](addons/loki) | Logs (ingestion OTLP), corrélés aux traces par `trace_id` | `observability` | monolithique, disque local | monolithique, EBS chiffré |
+| [tempo](addons/tempo) | Traces, métriques de graphe de services vers Prometheus | `observability` | monolithique, disque local | monolithique, EBS chiffré |
 
 ## Organisation
 
 ```text
 deploy/platform/addons/<add-on>/
 ├── addon.yaml            # nom, namespace, chart (dépôt, nom, version épinglée), manifests: true|false,
-│                         # clusterManifests: true si l'add-on a des manifestes par cluster
+│                         # clusterManifests: true si l'add-on a des manifestes par cluster,
+│                         # commonManifests: true pour manifests/common, appliqué sur tous les profils
 │                         # ou addon.<profil>.yaml : add-on installé sur ce seul profil
 ├── values.yaml           # valeurs communes à tous les clusters
 ├── values-<profil>.yaml  # surcharge propre au profil (optionnelle)
+├── manifests/common/     # ressources de tous les profils (si commonManifests: true)
 └── manifests/<profil>/   # ressources complémentaires, ex. ClusterIssuer (une par profil si manifests: true)
 
 deploy/platform/clusters/<cluster>/
@@ -256,3 +263,24 @@ les serveurs sans message perdu.
   pas les NetworkPolicies par défaut ; elle ne prendra effet sur `aws-dev` qu'une fois cette fonction activée
   (J44). D'ici là, tout pod du cluster peut joindre NATS.
 - En local, le `Gateway` reste en HTTP.
+
+## Observabilité
+
+Les tableaux de bord, les règles SLO et les alertes de la chaîne sont dans
+[`addons/kube-prometheus-stack/manifests/common`](addons/kube-prometheus-stack/manifests/common) (option
+`commonManifests: true` de `addon.yaml` : appliqués sur tous les profils). Ils sont **générés** :
+
+```bash
+python3 tools/observability/dashboards.py   # source des tableaux de bord
+./scripts/observability-generate.sh         # JSON, ConfigMaps et PrometheusRule Sloth
+./scripts/observability-check.sh            # ce que fait la CI : dérive, promtool, amtool
+```
+
+Accès local :
+
+```bash
+kubectl -n observability port-forward svc/kps-grafana 3000:80
+kubectl -n observability get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d
+```
+
+Décisions : [ADR 0014](../../docs/adr/0014-pipeline-observabilite.md). Runbooks : [`docs/runbooks`](../../docs/runbooks).

@@ -1,0 +1,54 @@
+suite: telemetry
+release:
+  name: orders
+set:
+  nameOverride: orders
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
+tests:
+  - it: sets no OTEL variable by default
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: http://otel-agent.observability.svc.cluster.local:4318}
+  - it: points the SDK at the node agent when enabled
+    template: deployment.yaml
+    set:
+      telemetry.enabled: true
+      telemetry.resourceAttributes:
+        deployment.environment.name: prod
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: http://otel-agent.observability.svc.cluster.local:4318}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_RESOURCE_ATTRIBUTES
+            value: service.instance.id=$(K8S_POD_NAME),deployment.environment.name=prod
+  - it: opens egress to the collector only when telemetry is enabled
+    template: networkpolicy.yaml
+    set:
+      networkPolicy.enabled: true
+      telemetry.enabled: true
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: observability
+            ports:
+              - {port: 4318, protocol: TCP}
+  - it: keeps egress to DNS only without telemetry
+    template: networkpolicy.yaml
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - lengthEqual: {path: spec.egress, count: 1}

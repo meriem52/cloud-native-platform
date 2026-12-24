@@ -1,0 +1,26 @@
+# Tempo monolithique, stockage local ; le metrics-generator produit le service graph et les
+# métriques de spans (exemplars) écrits dans Prometheus par remote write.
+fullnameOverride: tempo
+tempo:
+  reportingEnabled: false
+  retention: 72h
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/write
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics]
+persistence:
+  enabled: true
+  size: 10Gi

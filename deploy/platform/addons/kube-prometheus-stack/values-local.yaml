@@ -1,0 +1,22 @@
+# kind : composants du plan de contrôle non exposés, volumes réduits.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    retentionSize: 2GB
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 3Gi

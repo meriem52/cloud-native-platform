@@ -13,6 +13,8 @@ LABEL org.opencontainers.image.source="https://github.com/meriem52/cloud-native-
       org.opencontainers.image.licenses="MIT"
 ARG VERSION=dev
 ENV PATH="/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 INVENTORY_VERSION=${VERSION}
+# Conventions sémantiques HTTP stables : http.server.request.duration en secondes, comme les services Go.
+ENV OTEL_SEMCONV_STABILITY_OPT_IN=http
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home app
 COPY --from=build /venv /venv
 USER 10001:10001

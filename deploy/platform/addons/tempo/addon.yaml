@@ -1,0 +1,9 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Traces : reçues en OTLP depuis le collector gateway (après échantillonnage tail-based).
+name: tempo
+namespace: observability
+manifests: false
+chart:
+  repoURL: ghcr.io/grafana-community/helm-charts
+  name: tempo
+  version: 3.2.2

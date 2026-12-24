@@ -40,6 +40,16 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+    {{- if .Values.telemetry.enabled }}
+    # Export OTLP vers le collector agent.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.telemetry.collectorNamespace }}
+      ports:
+        - port: {{ .Values.telemetry.collectorPort }}
+          protocol: TCP
+    {{- end }}
     {{- with .Values.networkPolicy.egressTo }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

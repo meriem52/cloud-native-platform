@@ -10,3 +10,7 @@ podDisruptionBudget:
 # Le TLS est terminé par le listener HTTPS du Gateway (profil aws, J30c), plus par la route.
 httpRoute:
   hostnames: [shopflow.example.com]
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: prod

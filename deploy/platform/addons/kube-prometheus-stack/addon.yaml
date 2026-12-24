@@ -1,0 +1,11 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Prometheus (récepteur OTLP), Alertmanager, Grafana, kube-state-metrics, node-exporter.
+name: kube-prometheus-stack
+namespace: observability
+manifests: false
+# manifests/common : tableaux de bord, règles SLO et alertes, identiques sur tous les profils.
+commonManifests: true
+chart:
+  repoURL: ghcr.io/prometheus-community/charts
+  name: kube-prometheus-stack
+  version: 96.9.5

@@ -11,6 +11,8 @@ httpRoute:
   pathType: PathPrefix
   timeouts:
     request: 30s
+telemetry:
+  enabled: true
 networkPolicy:
   enabled: true
   # Seuls les proxys Envoy du Gateway « shopflow » joignent la gateway.

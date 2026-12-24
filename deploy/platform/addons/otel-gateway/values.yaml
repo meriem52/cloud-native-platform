@@ -1,0 +1,114 @@
+# Collector « gateway » : échantillonnage tail-based des traces puis export vers les backends.
+# Les services et les agents ne connaissent que ce point d'entrée : changer de backend ne touche
+# ni le code ni les agents.
+fullnameOverride: otel-gateway
+mode: deployment
+replicaCount: 2
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 512Mi}
+ports:
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+  metrics: {enabled: true}
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+alternateConfig:
+  extensions:
+    health_check:
+      endpoint: ${env:MY_POD_IP}:13133
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: ${env:MY_POD_IP}:4317
+        http:
+          endpoint: ${env:MY_POD_IP}:4318
+  processors:
+    memory_limiter:
+      check_interval: 5s
+      limit_percentage: 80
+      spike_limit_percentage: 25
+    # On garde toute trace en erreur ou lente, et 10 % des autres. La décision est prise quand
+    # la trace est complète (decision_wait), d'où la répartition par trace_id en amont.
+    tail_sampling:
+      decision_wait: 10s
+      num_traces: 50000
+      expected_new_traces_per_sec: 100
+      policies:
+        - name: errors
+          type: status_code
+          status_code: {status_codes: [ERROR]}
+        - name: slow
+          type: latency
+          latency: {threshold_ms: 300}
+        - name: baseline
+          type: probabilistic
+          probabilistic: {sampling_percentage: 10}
+    batch:
+      send_batch_size: 8192
+      timeout: 2s
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+    otlphttp/prometheus:
+      metrics_endpoint: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/otlp/v1/metrics
+      tls:
+        insecure: true
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+      tls:
+        insecure: true
+  service:
+    telemetry:
+      metrics:
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: ${env:MY_POD_IP}
+                  port: 8888
+    extensions: [health_check]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, tail_sampling, batch]
+        exporters: [otlp/tempo]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/prometheus]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/loki]
+serviceMonitor:
+  enabled: true
+  metricsEndpoints:
+    - port: metrics
+# Service headless : le loadbalancing exporter des agents résout chaque réplica par DNS.
+extraManifests:
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: otel-gateway-headless
+    spec:
+      clusterIP: None
+      selector:
+        app.kubernetes.io/name: opentelemetry-collector
+        app.kubernetes.io/instance: otel-gateway
+        component: standalone-collector
+      ports:
+        - name: otlp
+          port: 4317
+          targetPort: 4317
+          protocol: TCP

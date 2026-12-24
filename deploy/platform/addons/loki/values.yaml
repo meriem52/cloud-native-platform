@@ -1,0 +1,67 @@
+# Loki monolithique (un binaire), suffisant pour quelques dizaines de Go par jour.
+fullnameOverride: loki
+deploymentMode: Monolithic
+loki:
+  # Un seul tenant (pas de passerelle d'authentification dans le cluster).
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    # Attributs OTLP (trace_id, span_id…) conservés en métadonnées structurées.
+    allow_structured_metadata: true
+    volume_enabled: true
+    retention_period: 168h
+    # Attributs de ressource OTLP promus en labels indexés (cardinalité bornée).
+    otlp_config:
+      resource_attributes:
+        attributes_config:
+          - action: index_label
+            attributes:
+              - service.name
+              - service.namespace
+              - k8s.namespace.name
+              - k8s.container.name
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  pattern_ingester:
+    enabled: true
+
+singleBinary:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  persistence:
+    size: 10Gi
+
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# Passerelle nginx, caches memcached, canary et tests désactivés : Grafana et le collector
+# parlent directement au Service loki:3100.
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
