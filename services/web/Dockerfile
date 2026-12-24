@@ -7,6 +7,10 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
+# Correctifs Alpine publiés après l'image de base (busybox, zlib…), puis retour à un UID non root.
+USER root
+# hadolint ignore=DL3017
+RUN apk upgrade --no-cache
 LABEL org.opencontainers.image.source="https://github.com/meriem52/cloud-native-platform" \
       org.opencontainers.image.title="web" \
       org.opencontainers.image.licenses="MIT"
