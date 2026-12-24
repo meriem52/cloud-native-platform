@@ -655,6 +655,16 @@ jobs:
           done
           test "$count" -eq 0
           test "$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)" -eq "$local_apps"
+      - name: External Secrets projects the store secret used by orders
+        run: |
+          kubectl wait clustersecretstore/shopflow --for=condition=Ready --timeout=3m
+          kubectl create namespace secrets-smoke
+          helm template orders deploy/helm/microservice --namespace secrets-smoke --kube-version 1.33.0 \
+            -f deploy/helm/values/orders/values.yaml -f deploy/helm/values/orders/values-dev.yaml \
+            --show-only templates/externalsecret.yaml | kubectl -n secrets-smoke apply -f -
+          kubectl -n secrets-smoke wait externalsecret/orders-database --for=condition=Ready --timeout=2m
+          url="$(kubectl -n secrets-smoke get secret orders-database -o jsonpath='{.data.url}' | base64 -d)"
+          test "$url" = "postgres://orders:orders-local-only@postgres.shopflow-data.svc.cluster.local:5432/orders?sslmode=disable"
       - name: Kyverno rejects non-compliant workloads in service namespaces
         run: |
           kubectl -n kyverno rollout status deploy/kyverno-admission-controller --timeout=3m
@@ -691,6 +701,38 @@ jobs:
             if [ "$denied" != true ]; then echo "::error::accepted: ${bad}"; exit 1; fi
             echo "denied as expected: ${bad}"
           done
+      - name: Service namespaces get a default-deny NetworkPolicy and Pod Security restricted
+        run: |
+          for _ in $(seq 1 30); do
+            kubectl -n policies-smoke get networkpolicy default-deny-all >/dev/null 2>&1 && break
+            sleep 5
+          done
+          test "$(kubectl -n policies-smoke get networkpolicy default-deny-all -o jsonpath='{.spec.policyTypes}')" \
+            = '["Ingress","Egress"]'
+          kubectl create namespace pss-smoke
+          kubectl label namespace pss-smoke pod-security.kubernetes.io/enforce=restricted
+          if kubectl -n pss-smoke run privileged --image=registry.k8s.io/pause:3.10 \
+              --overrides='{"spec":{"hostNetwork":true}}' --dry-run=server 2>"$RUNNER_TEMP/pss.txt"; then
+            echo "::error::Pod Security restricted did not reject a hostNetwork pod"; exit 1
+          fi
+          grep -q 'violates PodSecurity "restricted' "$RUNNER_TEMP/pss.txt"
+      - name: Falco detects a shell in a service container
+        run: |
+          kubectl -n falco rollout status daemonset/falco --timeout=5m
+          kubectl create namespace shopflow-falco-smoke
+          kubectl -n shopflow-falco-smoke run target --image=registry.k8s.io/e2e-test-images/agnhost:2.53 \
+            --restart=Never -- pause
+          kubectl -n shopflow-falco-smoke wait pod/target --for=condition=Ready --timeout=2m
+          for _ in $(seq 1 24); do
+            kubectl -n shopflow-falco-smoke exec target -- sh -c 'true'
+            if kubectl -n falco logs daemonset/falco -c falco --since=10m \
+                | grep '"rule":"shopflow_shell_in_service_container"' | grep -q 'shopflow-falco-smoke'; then
+              echo "ok: shopflow_shell_in_service_container"; exit 0
+            fi
+            sleep 5
+          done
+          kubectl -n falco logs daemonset/falco -c falco --tail=50
+          exit 1
       - name: Telemetry reaches Tempo, Prometheus and Loki; SLO rules and dashboards are loaded
         run: ./scripts/observability-e2e.sh
       - name: Diagnostics on failure

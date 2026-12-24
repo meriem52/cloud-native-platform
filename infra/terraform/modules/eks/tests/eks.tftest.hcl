@@ -102,6 +102,11 @@ run "network_addons_come_with_their_own_identity" {
   }
 
   assert {
+    condition     = jsondecode(aws_eks_addon.this["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
+    error_message = "Le VPC CNI doit appliquer les NetworkPolicies."
+  }
+
+  assert {
     condition     = module.vpc_cni_identity.association.namespace == "kube-system" && module.vpc_cni_identity.association.service_account == "aws-node"
     error_message = "Le VPC CNI doit recevoir ses droits ENI par Pod Identity."
   }

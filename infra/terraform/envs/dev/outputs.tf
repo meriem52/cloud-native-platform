@@ -18,9 +18,14 @@ output "orders_db_endpoint" {
   value       = module.orders_db.endpoint
 }
 
-output "orders_role_arn" {
-  description = "Rôle IAM du ServiceAccount shopflow-dev/orders."
-  value       = module.orders_identity.role_arn
+output "external_secrets_role_arn" {
+  description = "Rôle IAM du ServiceAccount external-secrets/external-secrets."
+  value       = module.external_secrets_identity.role_arn
+}
+
+output "orders_db_secret_name" {
+  description = "Secret Secrets Manager de connexion de la base orders (lu par External Secrets)."
+  value       = module.orders_db.connection_secret_name
 }
 
 output "dns_zone_id" {

@@ -51,5 +51,23 @@ pipeline {
         }
       }
     }
+    stage('Image (BuildKit rootless)') {
+      agent { label 'image-builder' }
+      steps {
+        container('buildkit') {
+          // Image construite sans démon ni privilèges, exportée en archive OCI (la publication et la
+          // signature restent dans GitHub Actions, ADR 0015).
+          sh '''
+            set -eu
+            buildctl-daemonless.sh build --frontend dockerfile.v0 \
+              --local context=services/catalog --local dockerfile=services/catalog \
+              --opt build-arg:VERSION="${GIT_COMMIT:-jenkins}" \
+              --output type=oci,dest=/tmp/catalog.oci.tar
+            test -s /tmp/catalog.oci.tar
+            ls -lh /tmp/catalog.oci.tar
+          '''
+        }
+      }
+    }
   }
 }

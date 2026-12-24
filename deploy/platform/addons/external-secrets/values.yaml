@@ -1,0 +1,25 @@
+installCRDs: true
+fullnameOverride: external-secrets
+# Nom fixe : c'est l'identité associée au rôle IAM par EKS Pod Identity
+# (module external_secrets_identity de infra/terraform/envs/dev).
+serviceAccount:
+  name: external-secrets
+resources:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 256Mi}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities: {drop: [ALL]}
+  seccompProfile: {type: RuntimeDefault}
+webhook:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+certController:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+serviceMonitor:
+  enabled: true

@@ -69,6 +69,8 @@ for svc in SERVICES:
             # Pas de collector dans la boucle locale : SDK OpenTelemetry désactivé.
             'telemetry.enabled=false',
             'env.OTEL_SDK_DISABLED=true',
+            # Secret orders-database créé ci-dessus : pas d'External Secrets Operator dans la boucle locale.
+            'externalSecrets.enabled=false',
         ],
     ))
 

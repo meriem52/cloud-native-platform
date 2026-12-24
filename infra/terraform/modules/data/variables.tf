@@ -76,3 +76,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "password_version" {
+  description = "Version du mot de passe administrateur : l'incrémenter déclenche sa rotation."
+  type        = number
+  default     = 1
+}

@@ -80,10 +80,15 @@ spec:
         server: "{{ .server }}"
         namespace: "shopflow-{{ .values.env }}"
       syncPolicy:
-        # Namespaces des services : soumis aux politiques Kyverno ShopFlow (ADR 0016).
+        # Namespaces des services : politiques Kyverno ShopFlow et NetworkPolicy « default deny »
+        # (ADR 0016, ADR 0017), Pod Security Standards « restricted » appliqués par l'API server.
         managedNamespaceMetadata:
           labels:
             shopflow.io/workloads: "true"
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/enforce-version: v1.33
+            pod-security.kubernetes.io/warn: restricted
+            pod-security.kubernetes.io/audit: restricted
         syncOptions:
           - CreateNamespace=true
           - ServerSideApply=true

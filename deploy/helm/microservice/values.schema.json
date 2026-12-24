@@ -92,6 +92,28 @@
       "description": "Supprimé : l'exposition passe par httpRoute (Gateway API, ADR 0007).",
       "not": {}
     },
+    "externalSecrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "secretStore": {"type": "string", "minLength": 1},
+        "refreshInterval": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "secrets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["remoteKey"],
+            "properties": {
+              "remoteKey": {"type": "string", "minLength": 1},
+              "refreshInterval": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+              "template": {"type": "object", "additionalProperties": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
     "telemetry": {
       "type": "object",
       "additionalProperties": false,

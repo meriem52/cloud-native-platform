@@ -7,3 +7,9 @@ env:
 telemetry:
   resourceAttributes:
     deployment.environment.name: dev
+
+externalSecrets:
+  enabled: true
+  secrets:
+    orders-database:
+      remoteKey: shopflow-dev-orders/connection
