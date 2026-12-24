@@ -38,9 +38,12 @@ jobs:
           curl -sSfL "${base}/trivy_${TRIVY_VERSION}_checksums.txt" | grep " trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" | sha256sum -c -
           tar -xzf "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
+      # deploy/platform/addons/kyverno/tests contient des ressources volontairement non conformes : ce
+      # sont les cas que les politiques Kyverno doivent refuser (kyverno test), pas des manifestes déployés.
       - name: Misconfigurations (SARIF)
         run: |
           trivy config --format sarif --output trivy-config.sarif --ignorefile .trivyignore.yaml \
+            --skip-dirs deploy/platform/addons/kyverno/tests \
             --helm-kube-version 1.33.0 .
       - name: Vulnerable dependencies and secrets (SARIF)
         run: |
@@ -61,4 +64,5 @@ jobs:
       - name: Gate on high and critical misconfigurations
         run: |
           trivy config --skip-check-update --ignorefile .trivyignore.yaml --helm-kube-version 1.33.0 \
+            --skip-dirs deploy/platform/addons/kyverno/tests \
             --severity HIGH,CRITICAL --exit-code 1 .
