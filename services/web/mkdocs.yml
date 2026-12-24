@@ -1,0 +1,13 @@
+# TechDocs du service web (Backstage) : la page d'accueil reprend le README du service.
+site_name: web
+site_description: "Console web (React, TanStack Query) : catalogue, commande et analyse des ventes."
+repo_url: https://github.com/meriem52/cloud-native-platform
+edit_uri: edit/main/services/web/
+nav:
+  - Accueil: index.md
+plugins:
+  - techdocs-core
+# Le README pointe vers d'autres fichiers du dépôt (code, API) : liens valides sur GitHub, hors du site.
+validation:
+  links:
+    not_found: info

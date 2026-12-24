@@ -1,0 +1,12 @@
+# Staging (cluster aws-staging, ADR 0023) : configuration de la prod à échelle réduite.
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: staging
+
+rollout:
+  enabled: true

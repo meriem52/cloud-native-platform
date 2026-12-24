@@ -53,8 +53,10 @@ spec:
                 - {component: base, path: deploy/previews/chart, wave: "-1"}
                 - {component: catalog, path: deploy/helm/microservice, wave: "0"}
                 - {component: inventory, path: deploy/helm/microservice, wave: "0"}
+                - {component: analytics, path: deploy/helm/microservice, wave: "0"}
                 - {component: orders, path: deploy/helm/microservice, wave: "1"}
                 - {component: gateway, path: deploy/helm/microservice, wave: "2"}
+                - {component: web, path: deploy/helm/microservice, wave: "2"}
   template:
     metadata:
       name: "pr-{{ .number }}-{{ .component }}"
@@ -110,6 +112,7 @@ spec:
             env:
               NATS_URL: nats://nats:4222
               INVENTORY_NATS_URL: nats://nats:4222
+              ANALYTICS_NATS_URL: nats://nats:4222
             externalSecrets:
               enabled: false
             keda:

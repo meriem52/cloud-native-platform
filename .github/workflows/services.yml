@@ -27,6 +27,7 @@ jobs:
     outputs:
       go: ${{ steps.matrix.outputs.go }}
       python: ${{ steps.matrix.outputs.python }}
+      node: ${{ steps.matrix.outputs.node }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
@@ -38,6 +39,8 @@ jobs:
             orders: ['services/orders/**']
             gateway: ['services/gateway/**']
             inventory: ['services/inventory/**']
+            analytics: ['services/analytics/**']
+            web: ['services/web/**']
       - name: Build matrices
         id: matrix
         env:
@@ -47,10 +50,12 @@ jobs:
           import json, os
           changed = set(json.loads(os.environ["CHANGES"]))
           go = ["catalog", "orders", "gateway"]
-          python = ["inventory"]
+          python = ["inventory", "analytics"]
+          node = ["web"]
           everything = "shared" in changed
           print("go=" + json.dumps([s for s in go if everything or s in changed]))
           print("python=" + json.dumps([s for s in python if everything or s in changed]))
+          print("node=" + json.dumps([s for s in node if everything or s in changed]))
           PY
           cat "$GITHUB_OUTPUT"
 
@@ -79,9 +84,21 @@ jobs:
     with:
       service: ${{ matrix.service }}
 
+  node:
+    name: node
+    needs: changes
+    if: needs.changes.outputs.node != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.node) }}
+    uses: ./.github/workflows/_node-service.yml
+    with:
+      service: ${{ matrix.service }}
+
   services-ok:
     name: services-ok
-    needs: [changes, go, python]
+    needs: [changes, go, python, node]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

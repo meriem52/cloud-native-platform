@@ -31,3 +31,5 @@ Une décision remplacée n'est pas supprimée : son statut passe à « remplacé
 | [0024](0024-finops-opencost.md) | FinOps : OpenCost, labels de coûts et tableau de bord par équipe | accepté |
 | [0025](0025-bases-en-libre-service-crossplane.md) | Bases PostgreSQL en libre-service avec Crossplane | accepté |
 | [0026](0026-portail-developpeur-backstage.md) | Portail développeur : catalogue Backstage, TechDocs et golden path | accepté |
+| [0027](0027-analyse-des-commandes-duckdb.md) | Analyse des commandes : projection du stream ORDERS dans DuckDB | accepté |
+| [0028](0028-console-web-tanstack-query.md) | Console web : React et TanStack Query, servie sur la même origine que l'API | accepté |

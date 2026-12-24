@@ -368,8 +368,13 @@ jobs:
             --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
           kubectl -n argocd get appproject shopflow previews
       - name: ApplicationSet generates one Application per environment and service
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          services=$(find deploy/helm/values -mindepth 1 -maxdepth 1 -type d | wc -l)
+          # Le générateur git lit deploy/helm/values/* sur la branche par défaut (revision: HEAD du
+          # dépôt GitHub), pas sur la révision testée : un service ajouté par la PR n'y est pas encore.
+          git fetch --quiet --depth=1 origin "$DEFAULT_BRANCH"
+          services=$(git ls-tree -d --name-only FETCH_HEAD deploy/helm/values/ | wc -l)
           expected=$((services * 2))
           for _ in $(seq 1 60); do
             count=$(kubectl -n argocd get applications -l app.kubernetes.io/part-of=shopflow --no-headers 2>/dev/null | wc -l)

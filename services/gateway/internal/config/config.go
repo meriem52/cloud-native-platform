@@ -25,7 +25,8 @@ type Config struct {
 	ShutdownTimeout time.Duration
 }
 
-// Load reads the configuration. Upstream URLs come from CATALOG_URL, ORDERS_URL and INVENTORY_URL.
+// Load reads the configuration. Upstream URLs come from CATALOG_URL, ORDERS_URL, INVENTORY_URL and
+// ANALYTICS_URL.
 func Load() (Config, error) {
 	cfg := Config{
 		Port:            envInt("PORT", 8080),
@@ -38,6 +39,7 @@ func Load() (Config, error) {
 		{"/api/catalog/", "CATALOG_URL", "http://catalog:8080"},
 		{"/api/orders/", "ORDERS_URL", "http://orders:8080"},
 		{"/api/inventory/", "INVENTORY_URL", "http://inventory:8080"},
+		{"/api/analytics/", "ANALYTICS_URL", "http://analytics:8080"},
 	}
 	for _, u := range upstreams {
 		raw := os.Getenv(u.env)

@@ -1,0 +1,12 @@
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+# Même hôte que l'API (values-prod du gateway).
+httpRoute:
+  hostnames: [shopflow.example.com]

@@ -27,7 +27,7 @@ namespaceSelector:
     labels: {shopflow.io/workloads: "true"}
 YAML
 for env in dev prod; do
-  for svc in catalog orders gateway inventory; do
+  for svc in catalog orders gateway inventory analytics web; do
     helm template "$svc" deploy/helm/microservice --kube-version 1.33.0 \
       -f "deploy/helm/values/${svc}/values.yaml" -f "deploy/helm/values/${svc}/values-${env}.yaml" \
       --set smokeTest.enabled=true --set image.tag=1.0.0 \

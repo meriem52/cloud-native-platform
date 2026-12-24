@@ -1,0 +1,49 @@
+# Analyse des commandes (ADR 0027) : DuckDB en mémoire, reconstruit à chaque démarrage par le rejeu du
+# stream ORDERS ; aucun volume ni état à sauvegarder.
+nameOverride: analytics
+image:
+  repository: ghcr.io/meriem52/shopflow-analytics
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+env:
+  ANALYTICS_PORT: "8080"
+  ANALYTICS_NATS_URL: nats://nats.shopflow-data.svc.cluster.local:4222
+  # Sous la limite mémoire du conteneur (512Mi) : au-delà, DuckDB déborde dans /tmp (tmpVolume).
+  ANALYTICS_MEMORY_LIMIT: 320MB
+  ANALYTICS_THREADS: "2"
+  ANALYTICS_TEMP_DIRECTORY: /tmp/duckdb
+tmpVolume:
+  enabled: true
+  sizeLimit: 256Mi
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+    ephemeral-storage: 64Mi
+  limits:
+    memory: 512Mi
+    ephemeral-storage: 512Mi
+telemetry:
+  enabled: true
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+  egressTo:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: shopflow-data
+      ports:
+        - port: 4222
+          protocol: TCP
+# Équipe propriétaire, pour la répartition des coûts (ADR 0024) et le catalogue Backstage.
+cost:
+  team: commerce

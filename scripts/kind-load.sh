@@ -7,7 +7,7 @@ REG="localhost:${REG_PORT:-5001}"
 TAG="${TAG:-dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 services=("$@")
-[[ ${#services[@]} -gt 0 ]] || services=(catalog orders gateway inventory)
+[[ ${#services[@]} -gt 0 ]] || services=(catalog orders gateway inventory analytics web)
 
 for svc in "${services[@]}"; do
   image="${REG}/shopflow-${svc}:${TAG}"

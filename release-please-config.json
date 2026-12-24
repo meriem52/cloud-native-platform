@@ -6,7 +6,7 @@
   "changelog-sections": [
     {
       "type": "feat",
-      "section": "Fonctionnalités"
+      "section": "Fonctionnalit\u00e9s"
     },
     {
       "type": "fix",
@@ -59,6 +59,16 @@
       "component": "gateway",
       "release-type": "go",
       "package-name": "gateway"
+    },
+    "services/analytics": {
+      "component": "analytics",
+      "release-type": "python",
+      "package-name": "analytics"
+    },
+    "services/web": {
+      "component": "web",
+      "release-type": "node",
+      "package-name": "shopflow-web"
     }
   }
 }

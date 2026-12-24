@@ -1,4 +1,5 @@
-# NATS n'a pas encore d'authentification : seuls orders et inventory ouvrent une connexion cliente.
+# NATS n'a pas encore d'authentification : seuls orders, inventory et analytics ouvrent une connexion
+# cliente.
 # Les sondes du kubelet restent admises (trafic du nœud) ; le port de supervision 8222 n'est ouvert
 # qu'à l'opérateur KEDA, qui y lit le retard des consommateurs JetStream (ADR 0019).
 apiVersion: networking.k8s.io/v1
@@ -25,7 +26,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/name
                 operator: In
-                values: [orders, inventory]
+                values: [orders, inventory, analytics]
       ports:
         - {port: 4222, protocol: TCP}
     - from:

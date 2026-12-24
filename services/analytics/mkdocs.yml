@@ -1,0 +1,13 @@
+# TechDocs du service analytics (Backstage) : la page d'accueil reprend le README du service.
+site_name: analytics
+site_description: "Analyse des commandes (Python FastAPI, DuckDB) : projection du stream ORDERS."
+repo_url: https://github.com/meriem52/cloud-native-platform
+edit_uri: edit/main/services/analytics/
+nav:
+  - Accueil: index.md
+plugins:
+  - techdocs-core
+# Le README pointe vers d'autres fichiers du dépôt (code, API) : liens valides sur GitHub, hors du site.
+validation:
+  links:
+    not_found: info

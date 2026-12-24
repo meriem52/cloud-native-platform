@@ -5,6 +5,7 @@ env:
   CATALOG_URL: http://catalog
   ORDERS_URL: http://orders
   INVENTORY_URL: http://inventory
+  ANALYTICS_URL: http://analytics
 httpRoute:
   enabled: true
   path: /api

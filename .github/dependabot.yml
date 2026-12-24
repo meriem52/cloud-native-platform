@@ -16,14 +16,28 @@ updates:
       opentelemetry: {patterns: ["go.opentelemetry.io/*"]}
       go-dependencies: {patterns: ["*"]}
   - package-ecosystem: pip
-    directory: /services/inventory
+    directories: [/services/inventory, /services/analytics]
     schedule: {interval: weekly, day: monday}
     commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
     groups:
       opentelemetry: {patterns: ["opentelemetry-*"]}
       python-dependencies: {patterns: ["*"]}
+  - package-ecosystem: npm
+    directory: /services/web
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
+    groups:
+      tanstack: {patterns: ["@tanstack/*"]}
+      npm-dependencies: {patterns: ["*"]}
   - package-ecosystem: docker
-    directories: [/services/catalog, /services/orders, /services/gateway, /services/inventory, /ci/jenkins]
+    directories:
+      - /services/catalog
+      - /services/orders
+      - /services/gateway
+      - /services/inventory
+      - /services/analytics
+      - /services/web
+      - /ci/jenkins
     schedule: {interval: weekly, day: monday}
     commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
     groups:

@@ -16,7 +16,7 @@ CHART = 'deploy/helm/microservice'
 # Services à lancer : `tilt up -- --services catalog,gateway` pour un sous-ensemble.
 config.define_string_list('services')
 cfg = config.parse()
-SERVICES = cfg.get('services', ['catalog', 'orders', 'inventory', 'gateway'])
+SERVICES = cfg.get('services', ['catalog', 'orders', 'inventory', 'analytics', 'gateway', 'web'])
 
 # Tests unitaires déclenchés par les changements de fichiers.
 UNIT_TESTS = {
@@ -24,8 +24,11 @@ UNIT_TESTS = {
     'orders': 'cd services/orders && go test -race -short ./...',
     'gateway': 'cd services/gateway && go test -race ./...',
     'inventory': 'cd services/inventory && python -m pytest -q',
+    'analytics': 'cd services/analytics && python -m pytest -q',
+    'web': 'cd services/web && npm test',
 }
-PORTS = {'gateway': 8080, 'catalog': 8081, 'orders': 8082, 'inventory': 8083}
+# La console web est aussi servie par le Gateway sur http://localhost/ (HTTPRoute /).
+PORTS = {'gateway': 8080, 'catalog': 8081, 'orders': 8082, 'inventory': 8083, 'analytics': 8084, 'web': 8085}
 
 # Dépendances de données (PostgreSQL, NATS JetStream).
 k8s_yaml('deploy/dev/data.yaml')
@@ -52,7 +55,8 @@ for svc in SERVICES:
         image,
         src,
         build_args={'VERSION': 'tilt'},
-        ignore=['**/*_test.go', 'tests', '**/__pycache__', '.venv', '.pytest_cache', '.mypy_cache'],
+        ignore=['**/*_test.go', 'tests', '**/__pycache__', '.venv', '.pytest_cache', '.mypy_cache',
+                'node_modules', 'dist', 'coverage', '**/*.test.ts', '**/*.test.tsx'],
     )
 
     k8s_yaml(helm(
@@ -77,9 +81,9 @@ for svc in SERVICES:
         ],
     ))
 
-    deps = ['postgres', 'nats'] if svc in ('orders', 'inventory') else []
+    deps = ['postgres', 'nats'] if svc in ('orders', 'inventory', 'analytics') else []
     if svc == 'gateway':
-        deps = [s for s in SERVICES if s != 'gateway']
+        deps = [s for s in SERVICES if s not in ('gateway', 'web')]
     k8s_resource(
         svc,
         port_forwards=['%d:8080' % PORTS[svc]],
@@ -91,7 +95,7 @@ for svc in SERVICES:
         '%s-unit-tests' % svc,
         UNIT_TESTS[svc],
         deps=[src],
-        ignore=['%s/**/__pycache__' % src],
+        ignore=['%s/**/__pycache__' % src, '%s/node_modules' % src, '%s/dist' % src, '%s/coverage' % src],
         allow_parallel=True,
         auto_init=False,
         labels=['tests'],

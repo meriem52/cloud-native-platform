@@ -1,0 +1,7 @@
+# Cluster aws-dev : même hôte et même listener HTTPS que le gateway (values-aws-dev.yaml du gateway).
+httpRoute:
+  hostnames: [api.dev.shopflow.example.com]
+  parentRefs:
+    - name: shopflow
+      namespace: envoy-gateway-system
+      sectionName: https

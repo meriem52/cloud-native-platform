@@ -1,0 +1,50 @@
+name: Node service (reusable)
+
+# Front-end TypeScript : installation reproductible (npm ci), lint (ESLint, règles TanStack Query),
+# types stricts, tests Vitest avec seuils de couverture, build de production.
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Service directory under services/
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    name: lint, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/${{ inputs.service }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/${{ inputs.service }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript (strict)
+        run: npm run typecheck
+      - name: Vitest (coverage thresholds)
+        run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=junit.xml
+      - name: Production build
+        run: npm run build
+      - name: Dependency audit (production, high and critical)
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: test-reports-${{ inputs.service }}
+          path: |
+            services/${{ inputs.service }}/coverage/
+            services/${{ inputs.service }}/junit.xml
+          retention-days: 14

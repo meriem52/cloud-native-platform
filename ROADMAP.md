@@ -108,3 +108,8 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J57 — Multi-cluster : cluster de staging enregistré dans Argo CD, promotion inter-environnements
 - [x] J58 — Documentation d'architecture finale (C4, ADR consolidés), guide de démonstration
 - [ ] J58b — Captures et vidéo de démonstration (à enregistrer depuis un cluster réel)
+
+## P10 — Données et interface
+
+- [x] J59 — Service `analytics` : projection du stream ORDERS dans DuckDB, API d'indicateurs (ADR 0027)
+- [x] J60 — Console web React et TanStack Query, servie par le Gateway sur la même origine (ADR 0028)

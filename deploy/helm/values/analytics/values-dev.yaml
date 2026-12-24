@@ -1,0 +1,9 @@
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+env:
+  ANALYTICS_LOG_LEVEL: debug
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: dev

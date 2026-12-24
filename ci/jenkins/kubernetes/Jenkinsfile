@@ -29,23 +29,25 @@ pipeline {
             }
           }
         }
-        stage('inventory') {
+        stage('Python services') {
           agent { label 'python' }
           steps {
             container('python') {
               sh '''
                 set -eu
-                python -m venv /tmp/venv
-                /tmp/venv/bin/pip install -q "./services/inventory[dev]"
-                cd services/inventory
-                /tmp/venv/bin/python -m pytest -q --junitxml=/tmp/junit.xml
-                cp /tmp/junit.xml "${WORKSPACE}/inventory-junit.xml"
+                for svc in inventory analytics; do
+                  echo "== ${svc}"
+                  python -m venv "/tmp/venv-${svc}"
+                  "/tmp/venv-${svc}/bin/pip" install -q "./services/${svc}[dev]"
+                  (cd "services/${svc}" && "/tmp/venv-${svc}/bin/python" -m pytest -q --junitxml="/tmp/${svc}-junit.xml")
+                  cp "/tmp/${svc}-junit.xml" "${WORKSPACE}/${svc}-junit.xml"
+                done
               '''
             }
           }
           post {
             always {
-              junit allowEmptyResults: true, testResults: 'inventory-junit.xml'
+              junit allowEmptyResults: true, testResults: '*-junit.xml'
             }
           }
         }
