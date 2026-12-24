@@ -189,17 +189,20 @@ jobs:
           # Nom de job Jenkins d'une branche : « / » encodé, puis encodé à nouveau dans l'URL.
           job=$(jq -rn --arg b "$BRANCH" '$b | @uri | @uri')
           url="$JENKINS/job/shopflow-k8s/job/${job}/1"
-          agents=0
+          # Preuve indépendante du log : un pod agent distinct par étape parallèle (go, python), compté
+          # par nom sur toute la durée du build : une étape courte peut finir avant que l'autre démarre.
+          : > /tmp/agents
           for _ in $(seq 1 300); do
-            # Preuve indépendante du log : des pods agents apparaissent pendant le build.
-            n=$(kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true --no-headers 2>/dev/null | wc -l)
-            [ "$n" -gt "$agents" ] && agents=$n
+            kubectl -n jenkins get pods -l jenkins/jenkins-jenkins-agent=true \
+              -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null >> /tmp/agents || true
             result=$(curl -fs "${auth[@]}" "$url/api/json" | jq -r '.result // empty' || true)
             [ -n "$result" ] && break
-            sleep 5
+            sleep 3
           done
+          agents=$(sort -u /tmp/agents | grep -c . || true)
           curl -fsS "${auth[@]}" "$url/consoleText" | tail -80
-          echo "Result: ${result:-timeout}, max concurrent agent pods: ${agents}"
+          echo "Result: ${result:-timeout}, distinct agent pods: ${agents}"
+          sort -u /tmp/agents
           test "$result" = "SUCCESS"
           test "$agents" -ge 2
           # Agents éphémères : plus aucun pod agent une fois le build terminé.
