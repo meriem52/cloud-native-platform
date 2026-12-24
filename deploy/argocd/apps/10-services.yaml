@@ -80,6 +80,10 @@ spec:
         server: "{{ .server }}"
         namespace: "shopflow-{{ .values.env }}"
       syncPolicy:
+        # Namespaces des services : soumis aux politiques Kyverno ShopFlow (ADR 0016).
+        managedNamespaceMetadata:
+          labels:
+            shopflow.io/workloads: "true"
         syncOptions:
           - CreateNamespace=true
           - ServerSideApply=true

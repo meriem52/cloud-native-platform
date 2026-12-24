@@ -1,0 +1,58 @@
+name: Policies
+
+# Politiques as code : Kyverno (admission des pods des services) et Rego/conftest (Terraform).
+on:
+  pull_request:
+    paths:
+      - "deploy/platform/addons/kyverno/**"
+      - "deploy/helm/**"
+      - "policy/**"
+      - "infra/terraform/**"
+      - "scripts/policy-check.sh"
+      - ".github/workflows/policies.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/platform/addons/kyverno/**"
+      - "deploy/helm/**"
+      - "policy/**"
+      - "infra/terraform/**"
+      - "scripts/policy-check.sh"
+      - ".github/workflows/policies.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KYVERNO_VERSION: v1.19.2
+  CONFTEST_VERSION: 0.71.1
+
+jobs:
+  policies:
+    name: Kyverno tests and conftest on Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.19.0
+      - name: Install the Kyverno CLI and conftest (checksums verified)
+        run: |
+          cd "$RUNNER_TEMP"
+          k="kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz"
+          curl -sSfLO "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/${k}"
+          curl -sSfL "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/checksums.txt" \
+            | grep " ${k}$" | sha256sum -c -
+          c="conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          curl -sSfLO "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/${c}"
+          curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/checksums.txt" \
+            | grep " ${c}$" | sha256sum -c -
+          tar -xzf "$k" kyverno && tar -xzf "$c" conftest
+          sudo install -m 0755 kyverno conftest /usr/local/bin/
+      - name: Policy checks
+        run: ./scripts/policy-check.sh

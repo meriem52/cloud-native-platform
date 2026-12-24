@@ -1,0 +1,57 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: shopflow-policies
+policies:
+  - ../manifests/common/pod-security.yaml
+  - ../manifests/common/require-resources.yaml
+  - ../manifests/common/restrict-images.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - isValidatingPolicy: true
+    policy: shopflow-pod-security
+    resources: [shopflow-dev/compliant]
+    kind: Pod
+    result: pass
+  - isValidatingPolicy: true
+    policy: shopflow-pod-security
+    resources: [shopflow-dev/runs-as-root]
+    kind: Pod
+    result: fail
+  - isValidatingPolicy: true
+    policy: shopflow-pod-security
+    resources: [observability/platform-pod]
+    kind: Pod
+    result: skip
+  - isValidatingPolicy: true
+    policy: shopflow-require-resources
+    resources: [shopflow-dev/compliant]
+    kind: Pod
+    result: pass
+  - isValidatingPolicy: true
+    policy: shopflow-require-resources
+    resources: [shopflow-dev/no-resources]
+    kind: Pod
+    result: fail
+  - isValidatingPolicy: true
+    policy: shopflow-restrict-images
+    resources: [shopflow-dev/compliant]
+    kind: Pod
+    result: pass
+  - isValidatingPolicy: true
+    policy: shopflow-restrict-images
+    resources: [shopflow-dev/foreign-registry]
+    kind: Pod
+    result: fail
+  - isValidatingPolicy: true
+    policy: shopflow-restrict-images
+    resources: [shopflow-dev/latest-tag]
+    kind: Pod
+    result: fail
+  - isValidatingPolicy: true
+    policy: shopflow-pod-security
+    resources: [shopflow-dev/root-deployment]
+    kind: Deployment
+    result: fail

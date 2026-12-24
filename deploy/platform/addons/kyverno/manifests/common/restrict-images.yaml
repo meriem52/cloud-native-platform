@@ -1,0 +1,46 @@
+# Images admises dans les namespaces de services, jamais « latest » (ADR 0016).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: shopflow-restrict-images
+  annotations:
+    policies.kyverno.io/title: Registres autorisés, étiquettes fixes
+    policies.kyverno.io/category: ShopFlow
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Seules les images ghcr.io/meriem52/shopflow-* et l'image curl du smoke test sont admises,
+      avec une étiquette fixe ou un digest (jamais latest).
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true
+  # Règle écrite pour les pods ; Kyverno la génère aussi pour leurs contrôleurs : un Deployment
+  # non conforme est refusé à la synchronisation Argo CD, pas seulement ses pods.
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        shopflow.io/workloads: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers
+        + (has(object.spec.initContainers) ? object.spec.initContainers : [])
+  validations:
+    - expression: >-
+        variables.containers.all(c, c.image.startsWith('ghcr.io/meriem52/shopflow-')
+          || c.image.startsWith('curlimages/curl:') || c.image.startsWith('docker.io/curlimages/curl:'))
+      message: Image non autorisée, seules ghcr.io/meriem52/shopflow-* et curlimages/curl sont admises.
+    - expression: >-
+        variables.containers.all(c, c.image.matches('(@sha256:[a-f0-9]{64}|:[^/:@]+)$')
+          && !c.image.endsWith(':latest'))
+      message: Une image porte une étiquette fixe ou un digest, jamais latest ni aucune étiquette.

@@ -1,0 +1,36 @@
+# Contrôleur d'admission en haute disponibilité ; le webhook ne bloque jamais les namespaces système.
+admissionController:
+  replicas: 3
+  # Métriques des décisions d'admission, scrapées par Prometheus.
+  serviceMonitor:
+    enabled: true
+  container:
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+backgroundController:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+cleanupController:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+reportsController:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+config:
+  # Kyverno ne filtre pas les ressources de ces namespaces (plateforme et système).
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kyverno, argocd]
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno
+grafana:
+  enabled: false
