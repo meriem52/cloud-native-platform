@@ -1,0 +1,8 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+namespaceSelector:
+  - name: shopflow-dev
+    labels:
+      shopflow.io/workloads: "true"
+  - name: observability
+    labels: {}

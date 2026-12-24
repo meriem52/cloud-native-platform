@@ -1,0 +1,115 @@
+# Pods de test des politiques ShopFlow (kyverno test).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: compliant
+  namespace: shopflow-dev
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: app
+      image: ghcr.io/meriem52/shopflow-orders:1.4.0
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 100m, memory: 96Mi}
+        limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runs-as-root
+  namespace: shopflow-dev
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/meriem52/shopflow-orders:1.4.0
+      securityContext:
+        allowPrivilegeEscalation: true
+      resources:
+        requests: {cpu: 100m, memory: 96Mi}
+        limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-resources
+  namespace: shopflow-dev
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: app
+      image: ghcr.io/meriem52/shopflow-orders:1.4.0
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: foreign-registry
+  namespace: shopflow-dev
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: app
+      image: docker.io/library/nginx:1.29
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 100m, memory: 96Mi}
+        limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag
+  namespace: shopflow-dev
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: app
+      image: ghcr.io/meriem52/shopflow-orders:latest
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 100m, memory: 96Mi}
+        limits: {memory: 256Mi}
+---
+# Hors des namespaces de services : non concerné.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: platform-pod
+  namespace: observability
+spec:
+  containers:
+    - name: app
+      image: docker.io/library/nginx:latest
+---
+# Contrôleur non conforme : refusé grâce à l'autogen, avant même la création des pods.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: root-deployment
+  namespace: shopflow-dev
+spec:
+  selector:
+    matchLabels: {app: root}
+  template:
+    metadata:
+      labels: {app: root}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/meriem52/shopflow-orders:1.4.0
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {memory: 256Mi}

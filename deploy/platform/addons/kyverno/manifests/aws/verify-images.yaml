@@ -1,0 +1,57 @@
+# Signature Cosign keyless et SBOM CycloneDX attesté obligatoires pour les images des services
+# (ADR 0015, ADR 0016).
+# EKS : seules les images signées par le workflow Container images de ce dépôt, avec leur SBOM attesté,
+# sont admises, et Kyverno les épingle par digest.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: shopflow-verify-images
+  annotations:
+    policies.kyverno.io/title: Images signées et SBOM attesté
+    policies.kyverno.io/category: ShopFlow
+    policies.kyverno.io/severity: critical
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        shopflow.io/workloads: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: ghcr.io/meriem52/shopflow-*
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: workflow
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: >-
+                ^https://github\.com/meriem52/cloud-native-platform/\.github/workflows/container-images\.yml@refs/(heads/main|tags/.+)$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://cyclonedx.org/bom
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.workflow])).all(e, e > 0)
+      message: Image non signée par le workflow Container images de meriem52/cloud-native-platform.
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.workflow])).all(e, e > 0)
+      message: Image sans SBOM CycloneDX attesté par le workflow Container images.

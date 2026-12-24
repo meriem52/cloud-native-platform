@@ -21,6 +21,7 @@ Briques de cluster partagées par les services, déployées par Argo CD depuis c
 | [kube-prometheus-stack](addons/kube-prometheus-stack) | Prometheus (récepteur OTLP), Alertmanager, Grafana, règles SLO et tableaux de bord | `observability` | rétention 1 j, volume 3 Gi | 2 Prometheus, 3 Alertmanager, EBS chiffré |
 | [loki](addons/loki) | Logs (ingestion OTLP), corrélés aux traces par `trace_id` | `observability` | monolithique, disque local | monolithique, EBS chiffré |
 | [tempo](addons/tempo) | Traces, métriques de graphe de services vers Prometheus | `observability` | monolithique, disque local | monolithique, EBS chiffré |
+| [kyverno](addons/kyverno) | Admission : pods non root, ressources déclarées, registres autorisés, images signées ([ADR 0016](../../docs/adr/0016-politiques-d-admission-kyverno.md)) | `kyverno` | 1 réplica, signatures en `Audit` | 3 réplicas, signatures et SBOM exigés (`Deny`) |
 
 ## Organisation
 

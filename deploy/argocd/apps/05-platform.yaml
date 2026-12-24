@@ -19,6 +19,7 @@ spec:
     - https://aws.github.io/eks-charts
     - https://nats-io.github.io/k8s/helm/charts
     - https://open-telemetry.github.io/opentelemetry-helm-charts
+    - https://kyverno.github.io/kyverno
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
@@ -39,6 +40,9 @@ spec:
     # Observabilité : collectors, Prometheus, Alertmanager, Grafana, Loki, Tempo
     - server: "*"
       namespace: observability
+    # Politiques d'admission
+    - server: "*"
+      namespace: kyverno
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -69,6 +73,10 @@ spec:
       kind: EC2NodeClass
     - group: storage.k8s.io
       kind: StorageClass
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
   orphanedResources:
     warn: true
 ---

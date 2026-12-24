@@ -81,8 +81,8 @@ Légende des phases : **P0** fondations · **P1** microservices · **P2** conten
 - [x] J38 — Scan des images et IaC avec Trivy en CI (SARIF dans GitHub Security)
 - [x] J39 — SBOM (Syft, CycloneDX) et signature des images avec Cosign keyless (OIDC)
 - [x] J40 — Attestations de provenance SLSA niveau 3 (slsa-github-generator)
-- [ ] J41 — Policy-as-code Kyverno : images signées obligatoires, non-root, limites de ressources, registres autorisés
-- [ ] J42 — Tests de politiques (Kyverno CLI) et conftest/OPA sur Terraform en CI
+- [x] J41 — Policy-as-code Kyverno : images signées obligatoires, non-root, limites de ressources, registres autorisés
+- [x] J42 — Tests de politiques (Kyverno CLI) et conftest/OPA sur Terraform en CI
 - [ ] J43 — External Secrets Operator branché sur AWS Secrets Manager
 - [ ] J44 — NetworkPolicies zero-trust par défaut et Pod Security Standards `restricted`
 - [ ] J45 — Détection runtime avec Falco et règles personnalisées

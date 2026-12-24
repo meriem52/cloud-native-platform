@@ -655,6 +655,42 @@ jobs:
           done
           test "$count" -eq 0
           test "$(kubectl -n argocd get applications -l shopflow.io/cluster=local --no-headers | wc -l)" -eq "$local_apps"
+      - name: Kyverno rejects non-compliant workloads in service namespaces
+        run: |
+          kubectl -n kyverno rollout status deploy/kyverno-admission-controller --timeout=3m
+          kubectl get validatingpolicies.policies.kyverno.io,imagevalidatingpolicies.policies.kyverno.io
+          kubectl create namespace policies-smoke
+          kubectl label namespace policies-smoke shopflow.io/workloads=true
+          pod() { # pod <image> <runAsNonRoot>
+            cat <<YAML
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: smoke, namespace: policies-smoke}
+          spec:
+            securityContext: {runAsNonRoot: $2}
+            containers:
+              - name: app
+                image: $1
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
+          YAML
+          }
+          pod ghcr.io/meriem52/shopflow-catalog:1.0.0 true | kubectl apply --dry-run=server -f -
+          for bad in "docker.io/library/nginx:1.29 true" "ghcr.io/meriem52/shopflow-catalog:latest true" \
+                     "ghcr.io/meriem52/shopflow-catalog:1.0.0 false"; do
+            denied=false
+            # Les webhooks de Kyverno sont enregistrés peu après l'installation des politiques.
+            for _ in $(seq 1 30); do
+              # shellcheck disable=SC2086
+              if ! pod $bad | kubectl apply --dry-run=server -f - 2>"$RUNNER_TEMP/denied.txt" \
+                && grep -q 'denied the request' "$RUNNER_TEMP/denied.txt"; then
+                denied=true; break
+              fi
+              sleep 5
+            done
+            if [ "$denied" != true ]; then echo "::error::accepted: ${bad}"; exit 1; fi
+            echo "denied as expected: ${bad}"
+          done
       - name: Telemetry reaches Tempo, Prometheus and Loki; SLO rules and dashboards are loaded
         run: ./scripts/observability-e2e.sh
       - name: Diagnostics on failure

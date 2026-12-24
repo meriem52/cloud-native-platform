@@ -1,0 +1,52 @@
+# Conteneurs des services : non root, sans élévation de privilèges, capacités retirées (ADR 0016).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: shopflow-pod-security
+  annotations:
+    policies.kyverno.io/title: Conteneurs non root et sans privilèges
+    policies.kyverno.io/category: ShopFlow
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Pods des namespaces de services : utilisateur non root, pas d'élévation de privilèges, toutes les capacités Linux retirées.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true
+  # Règle écrite pour les pods ; Kyverno la génère aussi pour leurs contrôleurs : un Deployment
+  # non conforme est refusé à la synchronisation Argo CD, pas seulement ses pods.
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        shopflow.io/workloads: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers
+        + (has(object.spec.initContainers) ? object.spec.initContainers : [])
+  validations:
+    - expression: >-
+        variables.containers.all(c,
+          has(c.securityContext) && has(c.securityContext.runAsNonRoot)
+            ? c.securityContext.runAsNonRoot
+            : has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot)
+              && object.spec.securityContext.runAsNonRoot)
+      message: runAsNonRoot doit valoir true, au niveau du pod ou de chaque conteneur.
+    - expression: >-
+        variables.containers.all(c, has(c.securityContext)
+          && has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation)
+      message: "Chaque conteneur doit fixer securityContext.allowPrivilegeEscalation: false."
+    - expression: >-
+        variables.containers.all(c, has(c.securityContext) && has(c.securityContext.capabilities)
+          && has(c.securityContext.capabilities.drop) && 'ALL' in c.securityContext.capabilities.drop)
+      message: "Chaque conteneur doit retirer toutes les capacités (capabilities.drop: [ALL])."

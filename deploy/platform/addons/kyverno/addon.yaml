@@ -1,0 +1,12 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Contrôleur d'admission Kyverno et politiques ShopFlow (ADR 0016).
+name: kyverno
+namespace: kyverno
+# manifests/common : politiques identiques partout ; manifests/<profil> : signature des images
+# (Audit sur kind, où les images sont construites localement ; Enforce sur EKS).
+manifests: true
+commonManifests: true
+chart:
+  repoURL: https://kyverno.github.io/kyverno
+  name: kyverno
+  version: 3.9.2
