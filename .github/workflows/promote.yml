@@ -43,8 +43,8 @@ jobs:
       run:
         working-directory: tools/promote
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt ruff mypy
@@ -66,10 +66,10 @@ jobs:
       pull-requests: write
       actions: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: pip install -r tools/promote/requirements.txt
@@ -93,7 +93,7 @@ jobs:
           python tools/promote/promote.py --summary-file /tmp/summary.md set-tag --env dev --tag "$TAG" $SERVICES
       - name: Open the promotion PR
         if: steps.built.outputs.services != ''
-        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: promote/dev
           commit-message: "chore(release): promote ${{ steps.built.outputs.services }} to dev"
@@ -112,10 +112,10 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: pip install -r tools/promote/requirements.txt
@@ -130,7 +130,7 @@ jobs:
           # shellcheck disable=SC2086
           python tools/promote/promote.py --summary-file /tmp/summary.md copy --from "$source" --to "$TARGET" $SERVICES
       - name: Open the promotion PR (review required)
-        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: promote/${{ inputs.target }}-${{ github.run_id }}
           commit-message: "chore(release): promote ${{ steps.copy.outputs.source }} images to ${{ inputs.target }}"
