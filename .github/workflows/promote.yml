@@ -36,8 +36,8 @@ jobs:
       run:
         working-directory: tools/promote
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt ruff mypy
@@ -59,10 +59,10 @@ jobs:
       pull-requests: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: pip install -r tools/promote/requirements.txt
@@ -86,7 +86,7 @@ jobs:
           python tools/promote/promote.py --summary-file /tmp/summary.md set-tag --env dev --tag "$TAG" $SERVICES
       - name: Open the promotion PR
         if: steps.built.outputs.services != ''
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         with:
           branch: promote/dev
           commit-message: "chore(release): promote ${{ steps.built.outputs.services }} to dev"
@@ -105,10 +105,10 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: pip install -r tools/promote/requirements.txt
@@ -119,7 +119,7 @@ jobs:
           # shellcheck disable=SC2086
           python tools/promote/promote.py --summary-file /tmp/summary.md copy --from dev --to prod $SERVICES
       - name: Open the promotion PR (review required)
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         with:
           branch: promote/prod-${{ github.run_id }}
           commit-message: "chore(release): promote dev images to prod"

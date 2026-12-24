@@ -1,0 +1,36 @@
+# Mises à jour de dépendances : une PR groupée par écosystème et par semaine, au format
+# Conventional Commits (scope deps) pour passer commitlint et alimenter release-please.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "ci(deps)"}
+    groups:
+      actions: {patterns: ["*"]}
+  - package-ecosystem: gomod
+    directories: [/services/catalog, /services/orders, /services/gateway]
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
+    groups:
+      opentelemetry: {patterns: ["go.opentelemetry.io/*"]}
+      go-dependencies: {patterns: ["*"]}
+  - package-ecosystem: pip
+    directory: /services/inventory
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
+    groups:
+      opentelemetry: {patterns: ["opentelemetry-*"]}
+      python-dependencies: {patterns: ["*"]}
+  - package-ecosystem: docker
+    directories: [/services/catalog, /services/orders, /services/gateway, /services/inventory, /ci/jenkins]
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
+    groups:
+      base-images: {patterns: ["*"]}
+  - package-ecosystem: terraform
+    directories: [/infra/terraform/envs/dev, /infra/terraform/bootstrap]
+    schedule: {interval: weekly, day: monday}
+    commit-message: {prefix: "build(deps)", prefix-development: "build(deps)"}
+    groups:
+      terraform: {patterns: ["*"]}
