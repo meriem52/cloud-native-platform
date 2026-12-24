@@ -37,3 +37,10 @@ networkPolicy:
       ports:
         - port: 4222
           protocol: TCP
+
+# Mise à l'échelle sur le retard du consommateur des commandes créées (ADR 0019).
+keda:
+  natsJetStream:
+    enabled: true
+    stream: ORDERS
+    consumer: inventory-order-created

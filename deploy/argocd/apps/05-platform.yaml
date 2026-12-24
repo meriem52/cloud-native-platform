@@ -22,6 +22,10 @@ spec:
     - https://kyverno.github.io/kyverno
     - https://charts.external-secrets.io
     - https://falcosecurity.github.io/charts
+    - https://argoproj.github.io/argo-helm
+    - https://kedacore.github.io/charts
+    - https://charts.chaos-mesh.org
+    - https://vmware-tanzu.github.io/helm-charts
     # Charts OCI (dépôts Helm OCI déclarés dans deploy/argocd/install/values.yaml)
     - docker.io/envoyproxy
     - public.ecr.aws/karpenter
@@ -51,6 +55,15 @@ spec:
     # Détection à l'exécution
     - server: "*"
       namespace: falco
+    # Livraison progressive, autoscaling sur événements, chaos, sauvegarde (ADR 0018 à 0021)
+    - server: "*"
+      namespace: argo-rollouts
+    - server: "*"
+      namespace: keda
+    - server: "*"
+      namespace: chaos-mesh
+    - server: "*"
+      namespace: velero
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace

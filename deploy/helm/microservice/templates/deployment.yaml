@@ -5,7 +5,8 @@ metadata:
   labels:
     {{- include "microservice.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
+  {{- /* Rollout : Argo Rollouts réduit le Deployment ; HPA/KEDA : l'autoscaler fixe le nombre. */}}
+  {{- if not (or .Values.autoscaling.enabled .Values.keda.enabled .Values.rollout.enabled) }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}

@@ -1,0 +1,133 @@
+# Environnements éphémères par pull request (J52, ADR 0022). Une PR portant le label « preview » obtient
+# le namespace shopflow-pr-<n> : socle (quotas, isolation, PostgreSQL et NATS éphémères) puis les quatre
+# services, à la révision de la PR, avec les images pr-<n>-<sha> publiées par preview-images.yml.
+# Retirer le label ou fermer la PR supprime les Applications, donc le namespace (prune du socle).
+# Seuls les mainteneurs posent un label : une PR externe ne déploie rien sans revue.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: previews
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Previews de pull requests, sur le cluster d'Argo CD uniquement
+  sourceRepos:
+    - https://github.com/meriem52/cloud-native-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: shopflow-pr-*
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  orphanedResources:
+    warn: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: shopflow-previews
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    # Socle (component « base ») puis un élément par service découvert dans deploy/helm/values/*.
+    - matrix:
+        generators:
+          - pullRequest:
+              github:
+                owner: meriem52
+                repo: cloud-native-platform
+                labels: [preview]
+                # Jeton de lecture (Secret argocd/github-token) : sans lui, l'API GitHub limite à
+                # 60 requêtes par heure et par IP.
+                tokenRef:
+                  secretName: github-token
+                  key: token
+              requeueAfterSeconds: 180
+          - list:
+              elements:
+                - {component: base, path: deploy/previews/chart, wave: "-1"}
+                - {component: catalog, path: deploy/helm/microservice, wave: "0"}
+                - {component: inventory, path: deploy/helm/microservice, wave: "0"}
+                - {component: orders, path: deploy/helm/microservice, wave: "1"}
+                - {component: gateway, path: deploy/helm/microservice, wave: "2"}
+  template:
+    metadata:
+      name: "pr-{{ .number }}-{{ .component }}"
+      labels:
+        app.kubernetes.io/part-of: shopflow-previews
+        shopflow.io/env: preview
+        shopflow.io/pull-request: "{{ .number }}"
+        shopflow.io/service: "{{ .component }}"
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{ .wave }}"
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: previews
+      source:
+        repoURL: https://github.com/meriem52/cloud-native-platform.git
+        targetRevision: "{{ .head_sha }}"
+        path: "{{ .path }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "shopflow-pr-{{ .number }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - ServerSideApply=true
+        retry:
+          limit: 10
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+      revisionHistoryLimit: 3
+  # Valeurs : socle (numéro de PR) ou service (valeurs dev du dépôt, puis surcharges de preview).
+  # Données dans le namespace de la preview, ni External Secrets, ni KEDA, ni canary ; smoke test actif.
+  templatePatch: |
+    spec:
+      source:
+        helm:
+          releaseName: {{ .component | quote }}
+      {{- if eq .component "base" }}
+          valuesObject:
+            number: {{ .number }}
+      {{- else }}
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - ../values/{{ .component }}/values.yaml
+            - ../values/{{ .component }}/values-dev.yaml
+          valuesObject:
+            image:
+              tag: "pr-{{ .number }}-{{ .head_short_sha_7 }}"
+            env:
+              NATS_URL: nats://nats:4222
+              INVENTORY_NATS_URL: nats://nats:4222
+            externalSecrets:
+              enabled: false
+            keda:
+              enabled: false
+            rollout:
+              enabled: false
+            autoscaling:
+              enabled: false
+            replicaCount: 1
+            podDisruptionBudget:
+              enabled: false
+            networkPolicy:
+              enabled: false
+            smokeTest:
+              enabled: true
+            telemetry:
+              resourceAttributes:
+                deployment.environment.name: "pr-{{ .number }}"
+            httpRoute:
+              hostnames: ["pr-{{ .number }}.preview.shopflow.example.com"]
+      {{- end }}

@@ -41,14 +41,18 @@ variable "policy_statements" {
 
   validation {
     # Liste blanche : actions sans support des permissions au niveau ressource
-    # (https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonroute53.html).
+    # (https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonroute53.html,
+    # list_amazonec2.html pour les Describe* d'EBS utilisés par Velero).
     condition = alltrue([
       for s in var.policy_statements : !contains(s.resources, "*") || (
         length(s.resources) == 1 &&
-        alltrue([for a in s.actions : contains(["route53:ListHostedZones", "route53:ListHostedZonesByName"], a)])
+        alltrue([for a in s.actions : contains([
+          "route53:ListHostedZones", "route53:ListHostedZonesByName",
+          "ec2:DescribeVolumes", "ec2:DescribeSnapshots",
+        ], a)])
       )
     ])
-    error_message = "Moindre privilège : chaque statement doit cibler des ressources explicites (\"*\" réservé aux actions de liste Route53 non restreignables, seules dans leur statement)."
+    error_message = "Moindre privilège : chaque statement doit cibler des ressources explicites (\"*\" réservé aux actions de liste Route53 et Describe* EBS non restreignables, seules dans leur statement)."
   }
 }
 

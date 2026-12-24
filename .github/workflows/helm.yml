@@ -2,10 +2,10 @@ name: Helm
 
 on:
   pull_request:
-    paths: ["deploy/helm/**", "deploy/argocd/clusters/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
+    paths: ["deploy/helm/**", "deploy/previews/**", "deploy/argocd/clusters/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
   push:
     branches: [main]
-    paths: ["deploy/helm/**", "deploy/argocd/clusters/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
+    paths: ["deploy/helm/**", "deploy/previews/**", "deploy/argocd/clusters/**", "scripts/helm-validate.sh", ".github/workflows/helm.yml"]
 
 permissions:
   contents: read

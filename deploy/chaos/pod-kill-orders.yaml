@@ -1,0 +1,23 @@
+# Expérience 1 (ADR 0020, docs/chaos/experiments.md) : un pod orders tué toutes les 2 minutes pendant
+# 10 minutes. Hypothèse : le PDB, les réplicas et les retries de la gateway gardent le SLO de
+# disponibilité ; aucune commande n'est perdue (outbox) ni dupliquée (idempotence des consommateurs).
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: pod-kill-orders
+  namespace: shopflow-dev
+  labels:
+    shopflow.io/experiment: pod-kill-orders
+spec:
+  schedule: "@every 2m"
+  historyLimit: 5
+  concurrencyPolicy: Forbid
+  type: PodChaos
+  podChaos:
+    action: pod-kill
+    mode: one
+    selector:
+      namespaces: [shopflow-dev]
+      labelSelectors:
+        app.kubernetes.io/name: orders
+    gracePeriod: 0

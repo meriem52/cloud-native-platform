@@ -1,0 +1,10 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Argo Rollouts : canary des services piloté par l'analyse Prometheus (ADR 0018).
+name: argo-rollouts
+namespace: argo-rollouts
+manifests: false
+commonManifests: true
+chart:
+  repoURL: https://argoproj.github.io/argo-helm
+  name: argo-rollouts
+  version: 2.44.2

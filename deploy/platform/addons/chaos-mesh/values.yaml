@@ -1,0 +1,24 @@
+# Les expériences ne visent que les namespaces annotés chaos-mesh.org/inject=enabled (shopflow-dev et
+# shopflow-staging, posés par l'ApplicationSet shopflow-services) : la prod est hors d'atteinte.
+# Le démon (privilégié, un par nœud) parle à containerd, le runtime de kind comme d'EKS.
+controllerManager:
+  replicaCount: 1
+  enableFilterNamespace: true
+  resources:
+    requests: {cpu: 25m, memory: 256Mi}
+    limits: {memory: 512Mi}
+chaosDaemon:
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {memory: 512Mi}
+# Tableau de bord en mode sécurisé : chaque utilisateur s'authentifie avec son propre jeton RBAC.
+dashboard:
+  create: true
+  securityMode: true
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {memory: 512Mi}
+dnsServer:
+  create: false

@@ -76,6 +76,15 @@ module "external_secrets_identity" {
   tags = local.tags
 }
 
+# Sauvegardes Velero (ADR 0021) : bucket S3 chiffré et identité velero/velero (instantanés EBS).
+module "backup" {
+  source = "../../modules/backup"
+
+  name         = "shopflow-${local.environment}"
+  cluster_name = module.eks.cluster_name
+  tags         = local.tags
+}
+
 # Secrets de Jenkins (compte admin, jeton GitHub) : conteneur créé ici, valeur posée hors Git
 # (ci/jenkins/kubernetes/external-secrets.yaml), lue par External Secrets.
 resource "aws_kms_key" "ci_secrets" {

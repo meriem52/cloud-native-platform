@@ -1,0 +1,8 @@
+operator:
+  replicaCount: 1
+metricsServer:
+  replicaCount: 1
+# Un seul réplica en local : pas de PodDisruptionBudget (il bloquerait tout drain).
+podDisruptionBudget:
+  operator: null
+  metricServer: null

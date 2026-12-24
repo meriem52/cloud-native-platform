@@ -1,0 +1,9 @@
+# Lu par l'ApplicationSet platform-addons (générateur git files).
+# Chaos Mesh : expériences de panne (pods, réseau) limitées aux namespaces annotés, ADR 0020.
+name: chaos-mesh
+namespace: chaos-mesh
+manifests: false
+chart:
+  repoURL: https://charts.chaos-mesh.org
+  name: chaos-mesh
+  version: 2.8.10

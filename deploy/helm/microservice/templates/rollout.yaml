@@ -1,0 +1,78 @@
+{{- if .Values.rollout.enabled }}
+{{- $name := include "microservice.fullname" . }}
+# Canary Argo Rollouts sur le gabarit de pod du Deployment (workloadRef, ADR 0018).
+# Sans maillage de service, le poids est la part des réplicas sur la nouvelle version.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  {{- if not (or .Values.autoscaling.enabled .Values.keda.enabled) }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "microservice.selectorLabels" . | nindent 6 }}
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+    # Le Deployment perd ses réplicas au rythme du canary, jamais avant.
+    scaleDown: progressively
+  strategy:
+    canary:
+      maxSurge: 25%
+      maxUnavailable: 0
+      analysis:
+        templates:
+          - templateName: {{ $name }}-canary
+        # Pas d'analyse pendant le tout premier déploiement (aucune version stable à comparer).
+        startingStep: 1
+        args:
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        {{- toYaml .Values.rollout.steps | nindent 8 }}
+---
+# Analyse des seules réplicas canary (nom de pod <rollout>-<hash>-…) à partir des métriques OTel
+# HTTP serveur : taux de succès (hors 5xx) et latence p95, mêmes seuils que les SLO.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ $name }}-canary
+  labels:
+    {{- include "microservice.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    {{- with .Values.rollout.analysis }}
+    {{- $selector := printf "job=%q,k8s_pod_name=~%q" (include "microservice.metricsJob" $) (printf "%s-{{args.canary-hash}}-.*" $name) }}
+    - name: success-rate
+      interval: {{ .interval }}
+      failureLimit: {{ .failureLimit }}
+      # Sans trafic (résultat vide ou NaN), la mesure passe : seul du trafic réel en erreur fait
+      # échouer le canary.
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] >= {{ .minSuccessRate }}
+      provider:
+        prometheus:
+          address: {{ .prometheusAddress }}
+          query: >-
+            sum(rate(http_server_request_duration_seconds_count{ {{- $selector -}} ,http_response_status_code!~"5.."}[2m]))
+            / sum(rate(http_server_request_duration_seconds_count{ {{- $selector -}} }[2m]))
+    - name: latency-p95
+      interval: {{ .interval }}
+      failureLimit: {{ .failureLimit }}
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= {{ .maxLatencyP95Seconds }}
+      provider:
+        prometheus:
+          address: {{ .prometheusAddress }}
+          query: >-
+            histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket{ {{- $selector -}} }[2m])))
+    {{- end }}
+{{- end }}

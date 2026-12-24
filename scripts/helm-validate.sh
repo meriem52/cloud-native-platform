@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHART="${ROOT}/deploy/helm/microservice"
 KUBE_VERSION="${KUBE_VERSION:-1.33.0}"
 OUT="$(mktemp -d)"
+mkdir -p "${OUT}/score"
 trap 'rm -rf "$OUT"' EXIT
 
 helm lint --strict "$CHART"
@@ -19,6 +20,10 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
       -f "${values_dir}values.yaml" -f "${values_dir}values-${env}.yaml" \
       --set smokeTest.enabled=true > "${OUT}/${svc}-${env}.yaml"
   done
+  # kube-score ignore les Rollout (CRD) : il évalue la prod par son Deployment équivalent.
+  helm template "$svc" "$CHART" --namespace shopflow --kube-version "$KUBE_VERSION" \
+    -f "${values_dir}values.yaml" -f "${values_dir}values-prod.yaml" \
+    --set smokeTest.enabled=true --set rollout.enabled=false > "${OUT}/score/${svc}-prod.yaml"
   # Clusters distants : mêmes fichiers de valeurs que l'ApplicationSet shopflow-services
   # (communes, environnement du cluster, puis values-<cluster>.yaml s'il existe).
   for definition in "${ROOT}"/deploy/argocd/clusters/*.yaml; do
@@ -37,6 +42,11 @@ for values_dir in "${ROOT}"/deploy/helm/values/*/; do
       || { echo "error: ${f}: '${target}' is neither an environment nor a cluster" >&2; exit 1; }
   done
 done
+
+# Socle des previews de PR (deploy/previews/chart), rendu pour une PR fictive.
+PREVIEW_CHART="${ROOT}/deploy/previews/chart"
+helm lint --strict "$PREVIEW_CHART" --set number=1
+helm template preview "$PREVIEW_CHART" --kube-version "$KUBE_VERSION" --set number=1 > "${OUT}/preview-base.yaml"
 
 # Sur un cluster de profil aws, le listener http ne sert qu'à la redirection : toute route de service
 # doit viser le listener https, avec un nom explicite.
@@ -60,7 +70,7 @@ kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
 #  - pas de limite CPU, pour éviter le throttling ;
 #  - tags immuables (SHA / digest) : la pull policy IfNotPresent est sûre ;
 #  - répartition par topologySpreadConstraints plutôt que podAntiAffinity.
-kube-score score "${OUT}"/*-prod.yaml \
+kube-score score "${OUT}"/score/*-prod.yaml \
   --ignore-container-cpu-limit \
   --ignore-test container-image-pull-policy \
   --ignore-test deployment-has-host-podantiaffinity \

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: shopflow-preview
+description: Socle d'un environnement de preview ShopFlow par pull request (namespace, quotas, isolation, données éphémères).
+type: application
+version: 0.1.0
+kubeVersion: ">=1.30.0-0"

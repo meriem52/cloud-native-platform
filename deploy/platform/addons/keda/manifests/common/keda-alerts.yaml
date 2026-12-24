@@ -1,0 +1,30 @@
+# Un scaler en erreur fige le nombre de réplicas : la file JetStream peut alors grossir sans réaction.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: keda-shopflow
+  namespace: keda
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: keda-shopflow
+      rules:
+        - alert: KedaScalerErrors
+          expr: sum by (namespace, scaledObject, scaler) (increase(keda_scaler_detail_errors_total[10m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+            category: autoscaling
+          annotations:
+            summary: "KEDA : le scaler {{ $labels.scaler }} de {{ $labels.namespace }}/{{ $labels.scaledObject }} échoue"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/nats.md
+        - alert: ShopflowConsumerLagHigh
+          expr: max by (namespace, scaledObject) (keda_scaler_metrics_value{scaler=~"(?i).*jetstream.*"}) > 500
+          for: 10m
+          labels:
+            severity: warning
+            category: autoscaling
+          annotations:
+            summary: "Retard JetStream de {{ $labels.namespace }}/{{ $labels.scaledObject }} au-dessus de 500 messages depuis 10 min"
+            runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/nats.md

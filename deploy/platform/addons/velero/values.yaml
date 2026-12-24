@@ -1,0 +1,94 @@
+# Velero : état Kubernetes (objets des namespaces) dans S3 et volumes persistants en instantanés EBS.
+# Identité AWS par Pod Identity (ServiceAccount velero/velero), sans clé statique. Le bucket et la
+# région viennent de deploy/platform/clusters/<cluster>/velero.yaml. Plan de reprise :
+# docs/runbooks/velero.md (RPO, RTO, restauration).
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.14.5
+    volumeMounts:
+      - {mountPath: /target, name: plugins}
+credentials:
+  useSecret: false
+serviceAccount:
+  server:
+    name: velero
+snapshotsEnabled: true
+deployNodeAgent: false
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  seccompProfile: {type: RuntimeDefault}
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
+    spec:
+      - alert: VeleroBackupFailed
+        expr: increase(velero_backup_failure_total{schedule!=""}[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Velero : échec de la sauvegarde {{ $labels.schedule }}"
+          runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/velero.md
+      # Garde-fous du RPO : dernière sauvegarde réussie trop ancienne (deux périodes manquées).
+      - alert: VeleroDataBackupTooOld
+        expr: (time() - velero_backup_last_successful_timestamp{schedule="shopflow-data-hourly"}) > 2 * 3600
+        labels: {severity: critical}
+        annotations:
+          summary: "Velero : aucune sauvegarde réussie de shopflow-data depuis plus de 2 h (RPO 1 h)"
+          runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/velero.md
+      - alert: VeleroDailyBackupTooOld
+        expr: (time() - velero_backup_last_successful_timestamp{schedule=~"shopflow-daily|jenkins-home"}) > 26 * 3600
+        labels: {severity: warning}
+        annotations:
+          summary: "Velero : la sauvegarde {{ $labels.schedule }} n'a pas réussi depuis plus de 26 h"
+          runbook_url: https://github.com/meriem52/cloud-native-platform/blob/main/docs/runbooks/velero.md
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: shopflow-velero
+      default: true
+      config:
+        region: eu-west-3
+  volumeSnapshotLocation:
+    - name: default
+      provider: aws
+      config:
+        region: eu-west-3
+  defaultItemOperationTimeout: 2h
+# RPO : 1 h pour les données (JetStream), 24 h pour l'état des services et JENKINS_HOME.
+# Rétention : 48 h pour l'horaire, 30 jours pour le quotidien, 14 jours pour Jenkins.
+schedules:
+  shopflow-data-hourly:
+    schedule: "0 * * * *"
+    useOwnerReferencesInBackup: false
+    template:
+      ttl: 48h
+      includedNamespaces: [shopflow-data]
+      snapshotVolumes: true
+      storageLocation: default
+  shopflow-daily:
+    schedule: "30 1 * * *"
+    useOwnerReferencesInBackup: false
+    template:
+      ttl: 720h
+      includedNamespaces: [shopflow-dev, shopflow-staging, shopflow-prod, shopflow-data, argocd]
+      snapshotVolumes: true
+      storageLocation: default
+  # Sauvegarde de JENKINS_HOME (J45b) : PVC du contrôleur et objets du namespace jenkins.
+  jenkins-home:
+    schedule: "0 2 * * *"
+    useOwnerReferencesInBackup: false
+    template:
+      ttl: 336h
+      includedNamespaces: [jenkins]
+      snapshotVolumes: true
+      storageLocation: default

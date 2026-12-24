@@ -1,5 +1,6 @@
 # NATS n'a pas encore d'authentification : seuls orders et inventory ouvrent une connexion cliente.
-# Les sondes du kubelet restent admises (trafic du nœud) ; le port de supervision 8222 est fermé aux pods.
+# Les sondes du kubelet restent admises (trafic du nœud) ; le port de supervision 8222 n'est ouvert
+# qu'à l'opérateur KEDA, qui y lit le retard des consommateurs JetStream (ADR 0019).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -27,6 +28,15 @@ spec:
                 values: [orders, inventory]
       ports:
         - {port: 4222, protocol: TCP}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keda-operator
+      ports:
+        - {port: 8222, protocol: TCP}
     # Routes entre serveurs du cluster NATS.
     - from:
         - podSelector:
