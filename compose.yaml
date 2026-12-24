@@ -63,6 +63,17 @@ services:
     depends_on:
       nats: {condition: service_healthy}
 
+  analytics:
+    <<: *hardening
+    build: {context: services/analytics}
+    image: shopflow/analytics:${TAG:-dev}
+    environment:
+      ANALYTICS_NATS_URL: nats://nats:4222
+    tmpfs: [/tmp]
+    depends_on:
+      nats: {condition: service_healthy}
+
+  # La console web (services/web) tourne avec `npm run dev`, qui relaie /api vers ce gateway.
   gateway:
     <<: *hardening
     build: {context: services/gateway, args: {VERSION: local}}
@@ -71,7 +82,7 @@ services:
     environment:
       RATE_LIMIT_RPS: "50"
       RATE_LIMIT_BURST: "100"
-    depends_on: [catalog, orders, inventory]
+    depends_on: [catalog, orders, inventory, analytics]
 
 volumes:
   postgres-data:

@@ -80,6 +80,36 @@ pipeline {
           }
           post { always { junit allowEmptyResults: true, testResults: 'services/inventory/junit.xml' } }
         }
+        stage('analytics') {
+          when { anyOf { changeset 'services/analytics/**'; changeset 'Jenkinsfile'; branch 'main' } }
+          agent { docker { image 'python:3.12-slim'; reuseNode true; args '-e HOME=/tmp' } }
+          steps {
+            dir('services/analytics') {
+              sh '''
+                python -m venv /tmp/venv-analytics && . /tmp/venv-analytics/bin/activate
+                pip install -q -e ".[dev]"
+                ruff check . && ruff format --check . && mypy src
+                pytest --cov=analytics --cov-report=xml:coverage.xml --junitxml=junit.xml --cov-fail-under=85 -m "not integration"
+              '''
+            }
+          }
+          post { always { junit allowEmptyResults: true, testResults: 'services/analytics/junit.xml' } }
+        }
+        stage('web') {
+          when { anyOf { changeset 'services/web/**'; changeset 'Jenkinsfile'; branch 'main' } }
+          agent { docker { image 'node:22-alpine'; reuseNode true; args '-e HOME=/tmp -e npm_config_cache=/tmp/npm-cache' } }
+          steps {
+            dir('services/web') {
+              sh '''
+                npm ci --no-audit --no-fund
+                npm run lint && npm run typecheck
+                npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=junit.xml
+                npm run build
+              '''
+            }
+          }
+          post { always { junit allowEmptyResults: true, testResults: 'services/web/junit.xml' } }
+        }
       }
     }
 
@@ -87,7 +117,7 @@ pipeline {
       when { not { buildingTag() } }
       steps {
         script {
-          def services = ['catalog', 'orders', 'gateway', 'inventory']
+          def services = ['catalog', 'orders', 'gateway', 'inventory', 'analytics', 'web']
           def images = [:]
           parallel services.collectEntries { svc ->
             [(svc): { images[svc] = shopflowBuildImage(service: svc, tag: env.IMAGE_TAG) }]

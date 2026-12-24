@@ -1,0 +1,7 @@
+# Cluster aws-staging : même hôte et même listener HTTPS que le gateway (values-aws-staging.yaml du gateway).
+httpRoute:
+  hostnames: [api.staging.shopflow.example.com]
+  parentRefs:
+    - name: shopflow
+      namespace: envoy-gateway-system
+      sectionName: https

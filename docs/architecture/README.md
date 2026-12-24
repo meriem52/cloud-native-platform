@@ -31,22 +31,27 @@ C4Container
   title ShopFlow — conteneurs applicatifs
   Person(customer, "Client")
   System_Boundary(sf, "ShopFlow") {
+    Container(web, "web", "React, TanStack Query", "Console : catalogue, commande, ventes")
     Container(gw, "gateway", "Go", "Routage, limite de débit, X-Request-ID")
     Container(catalog, "catalog", "Go", "Catalogue produits")
     Container(orders, "orders", "Go", "Commandes, outbox, saga")
     Container(inventory, "inventory", "Python FastAPI", "Stock, réservations")
+    Container(analytics, "analytics", "Python FastAPI, DuckDB", "Indicateurs des commandes")
     ContainerDb(pg, "PostgreSQL 17", "RDS", "Commandes et outbox")
     ContainerQueue(nats, "NATS JetStream", "3 serveurs", "Stream ORDERS")
   }
-  Rel(customer, gw, "HTTPS", "Envoy Gateway")
+  Rel(customer, web, "HTTPS /", "Envoy Gateway")
+  Rel(web, gw, "HTTPS /api", "même origine")
   Rel(gw, catalog, "HTTP")
   Rel(gw, orders, "HTTP")
   Rel(gw, inventory, "HTTP")
+  Rel(gw, analytics, "HTTP")
   Rel(orders, pg, "SQL")
   Rel(orders, nats, "OrderCreated")
   Rel(nats, inventory, "OrderCreated")
   Rel(inventory, nats, "InventoryReserved / Rejected")
   Rel(nats, orders, "Résultat de réservation")
+  Rel(nats, analytics, "Rejeu et suivi du stream ORDERS")
 ```
 
 La saga de commande et le format des événements : [docs/events](../events/README.md),
@@ -63,6 +68,7 @@ La saga de commande et le format des événements : [docs/events](../events/READ
 | Sécurité | Trivy, Cosign, SLSA, Kyverno, External Secrets, Falco, NetworkPolicies, PSS | [0015](../adr/0015-chaine-d-approvisionnement.md), [0016](../adr/0016-politiques-d-admission-kyverno.md), [0017](../adr/0017-securite-a-l-execution.md) |
 | Livraison | Argo Rollouts (canary analysé), promotion dev → staging → prod | [0018](../adr/0018-livraison-progressive-argo-rollouts.md), [0023](../adr/0023-multi-cluster-et-promotion.md) |
 | Fiabilité | k6, Chaos Mesh, Velero | [0020](../adr/0020-chaos-engineering.md), [0021](../adr/0021-sauvegarde-et-reprise-velero.md) |
+| Données et interface | analytics (DuckDB, projection du stream), console web (React, TanStack Query) | [0027](../adr/0027-analyse-des-commandes-duckdb.md), [0028](../adr/0028-console-web-tanstack-query.md) |
 | Plateforme interne | Backstage (catalogue, TechDocs, golden path), Crossplane, OpenCost | [0024](../adr/0024-finops-opencost.md), [0025](../adr/0025-bases-en-libre-service-crossplane.md), [0026](../adr/0026-portail-developpeur-backstage.md) |
 
 ## Niveau 3 — Déploiement

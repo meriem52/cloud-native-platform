@@ -1,0 +1,7 @@
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+# Même hôte que l'API (values-staging du gateway).
+httpRoute:
+  hostnames: [shopflow-staging.example.com]

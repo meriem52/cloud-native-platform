@@ -1,0 +1,24 @@
+# Composant Backstage de la console web (ADR 0028) : propriétaire, API consommées et annotations qui
+# relient la fiche au code, à Argo CD, à Kubernetes et aux TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: web
+  description: "Console web (React, TanStack Query) : catalogue, commande et analyse des ventes."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/web/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=web
+    argocd/app-selector: shopflow.io/service=web
+  tags: [typescript, react, tanstack-query]
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/tree/main/deploy/helm/values/web
+      title: Valeurs de déploiement
+spec:
+  type: website
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  consumesApis: [orders-api, analytics-api]
+  dependsOn: [component:gateway]

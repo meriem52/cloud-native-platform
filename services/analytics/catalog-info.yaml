@@ -1,0 +1,27 @@
+# Composant Backstage du service analytics (ADR 0026) : propriétaire, API, dépendances et annotations
+# qui relient la fiche au code, à Argo CD, à Kubernetes, à Grafana et aux TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: analytics
+  description: "Analyse des commandes (Python FastAPI, DuckDB) : projection du stream ORDERS."
+  annotations:
+    github.com/project-slug: meriem52/cloud-native-platform
+    backstage.io/source-location: url:https://github.com/meriem52/cloud-native-platform/tree/main/services/analytics/
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/kubernetes-label-selector: app.kubernetes.io/name=analytics
+    argocd/app-selector: shopflow.io/service=analytics
+    grafana/dashboard-selector: tags @> 'shopflow'
+    prometheus.io/rule: job="shopflow/analytics"
+  tags: [python, http, nats, duckdb]
+  links:
+    - url: https://github.com/meriem52/cloud-native-platform/tree/main/deploy/helm/values/analytics
+      title: Valeurs de déploiement
+spec:
+  type: service
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  providesApis: [analytics-api]
+  consumesApis: [order-events]
+  dependsOn: [resource:nats-jetstream]

@@ -8,6 +8,7 @@ service interne correspondant.
 | `/api/catalog/` | catalog | `GET /api/catalog/v1/products` → `GET /v1/products` |
 | `/api/orders/` | orders | `POST /api/orders/v1/orders` → `POST /v1/orders` |
 | `/api/inventory/` | inventory | `GET /api/inventory/v1/stock/SKU-1001` |
+| `/api/analytics/` | analytics | `GET /api/analytics/v1/analytics/summary` |
 
 ## Fonctionnalités
 
@@ -26,7 +27,7 @@ service interne correspondant.
 | Variable | Défaut |
 | --- | --- |
 | `PORT` | `8080` |
-| `CATALOG_URL`, `ORDERS_URL`, `INVENTORY_URL` | `http://<service>:8080` |
+| `CATALOG_URL`, `ORDERS_URL`, `INVENTORY_URL`, `ANALYTICS_URL` | `http://<service>:8080` |
 | `RATE_LIMIT_RPS` / `RATE_LIMIT_BURST` | `20` / `40` |
 | `UPSTREAM_TIMEOUT` | `5s` |
 | `SHUTDOWN_TIMEOUT` | `15s` |

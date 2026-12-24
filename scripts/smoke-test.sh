@@ -16,7 +16,7 @@ json() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print($2)"
 
 wait_ready() {
   log "Waiting for the stack behind ${BASE_URL}"
-  for path in /healthz /api/catalog/readyz /api/orders/readyz /api/inventory/readyz; do
+  for path in /healthz /api/catalog/readyz /api/orders/readyz /api/inventory/readyz /api/analytics/readyz; do
     for i in $(seq 1 60); do
       if curl -fs -o /dev/null "${BASE_URL}${path}"; then ok "${path} ready"; break; fi
       [[ $i -eq 60 ]] && fail "${path} not ready after 60s"
@@ -34,6 +34,13 @@ log "Catalog lists products"
 curl -fsS "${BASE_URL}/api/catalog/v1/products" -o "$tmp/products.json"
 price="$(json "$tmp/products.json" "next(p['price_cents'] for p in d['items'] if p['sku']=='${SKU}')")"
 ok "price of ${SKU} is ${price} cents"
+
+log "Analytics before the orders (DuckDB projection of the ORDERS stream)"
+curl -fsS "${BASE_URL}/api/analytics/v1/analytics/summary" -o "$tmp/summary-before.json"
+reserved_before="$(json "$tmp/summary-before.json" "d['reserved']")"
+rejected_before="$(json "$tmp/summary-before.json" "d['rejected']")"
+revenue_before="$(json "$tmp/summary-before.json" "d['revenue_cents']")"
+ok "reserved=${reserved_before} rejected=${rejected_before} revenue=${revenue_before}"
 
 log "Stock before the order"
 curl -fsS "${BASE_URL}/api/inventory/v1/stock/${SKU}" -o "$tmp/stock-before.json"
@@ -84,6 +91,24 @@ for i in $(seq 1 30); do
   [[ $i -eq 30 ]] && fail "order still ${status} after 30s"
   sleep 1
 done
+
+log "Analytics count both saga outcomes and the confirmed revenue"
+for i in $(seq 1 30); do
+  curl -fsS "${BASE_URL}/api/analytics/v1/analytics/summary" -o "$tmp/summary-after.json"
+  reserved="$(json "$tmp/summary-after.json" "d['reserved']")"
+  rejected="$(json "$tmp/summary-after.json" "d['rejected']")"
+  revenue="$(json "$tmp/summary-after.json" "d['revenue_cents']")"
+  if [[ "$reserved" -gt "$reserved_before" && "$rejected" -gt "$rejected_before" \
+        && "$revenue" -ge $((revenue_before + 2 * price)) ]]; then
+    ok "reserved ${reserved_before} -> ${reserved}, rejected ${rejected_before} -> ${rejected}, revenue +$((revenue - revenue_before))"
+    break
+  fi
+  [[ $i -eq 30 ]] && fail "analytics not updated after 30s ($(cat "$tmp/summary-after.json"))"
+  sleep 1
+done
+curl -fsS "${BASE_URL}/api/analytics/v1/analytics/top-products?limit=10" -o "$tmp/top.json"
+[[ "$(json "$tmp/top.json" "any(p['sku']=='${SKU}' for p in d)")" == True ]] || fail "${SKU} missing from top products"
+ok "${SKU} listed in top products"
 
 log "Validation errors are reported"
 status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \

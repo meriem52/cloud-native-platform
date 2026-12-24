@@ -1,0 +1,43 @@
+# Console web (React, TanStack Query) : fichiers statiques servis par nginx non privilégié. Même
+# hôte que l'API : le Gateway envoie /api au gateway ShopFlow (préfixe le plus long) et le reste ici.
+nameOverride: web
+image:
+  repository: ghcr.io/meriem52/shopflow-web
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+# nginx écrit son pid et ses fichiers temporaires dans /tmp (racine en lecture seule).
+tmpVolume:
+  enabled: true
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+    ephemeral-storage: 16Mi
+  limits:
+    memory: 96Mi
+    ephemeral-storage: 64Mi
+httpRoute:
+  enabled: true
+  path: /
+  pathType: PathPrefix
+# Fichiers statiques : ni traces ni métriques applicatives (les requêtes sont mesurées par Envoy).
+telemetry:
+  enabled: false
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: proxy
+          gateway.envoyproxy.io/owning-gateway-name: shopflow
+  egressTo: []
+cost:
+  team: commerce

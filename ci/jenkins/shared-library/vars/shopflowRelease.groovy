@@ -6,7 +6,7 @@ import io.shopflow.ci.ReleaseTag
 def call(Map args = [:]) {
     String name = args.tag ?: env.TAG_NAME
     ReleaseTag tag = ReleaseTag.parse(name)
-    List<String> services = args.services ?: ['catalog', 'gateway', 'inventory', 'orders']
+    List<String> services = args.services ?: ['analytics', 'catalog', 'gateway', 'inventory', 'orders', 'web']
     if (tag == null || !tag.isServiceOf(services)) {
         echo("Tag '${name}' : pas une release de service, aucune promotion.")
         return null

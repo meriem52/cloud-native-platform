@@ -12,6 +12,8 @@ spec:
     - ./services/orders/catalog-info.yaml
     - ./services/inventory/catalog-info.yaml
     - ./services/gateway/catalog-info.yaml
+    - ./services/analytics/catalog-info.yaml
+    - ./services/web/catalog-info.yaml
     - ./templates/golden-path/template.yaml
 ---
 apiVersion: backstage.io/v1alpha1
@@ -114,3 +116,16 @@ spec:
   system: shopflow
   definition:
     $text: ./docs/events/README.md
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: analytics-api
+  description: "API REST d'analyse des commandes (agrégats DuckDB, lecture seule)."
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:commerce
+  system: shopflow
+  definition:
+    $text: ./services/analytics/api/openapi.yaml

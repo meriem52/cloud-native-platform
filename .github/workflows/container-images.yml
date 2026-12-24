@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [catalog, orders, gateway, inventory]
+        service: [catalog, orders, gateway, inventory, analytics, web]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Hadolint
@@ -193,6 +193,8 @@ jobs:
       orders: ${{ steps.read.outputs.orders }}
       gateway: ${{ steps.read.outputs.gateway }}
       inventory: ${{ steps.read.outputs.inventory }}
+      analytics: ${{ steps.read.outputs.analytics }}
+      web: ${{ steps.read.outputs.web }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -209,7 +211,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [catalog, orders, gateway, inventory]
+        service: [catalog, orders, gateway, inventory, analytics, web]
     permissions:
       actions: read
       id-token: write

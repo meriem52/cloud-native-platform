@@ -19,9 +19,9 @@ Enveloppe commune, inspirée de CloudEvents 1.0 :
 
 | Sujet | Type | Producteur | Consommateurs | Contenu de `data` |
 | --- | --- | --- | --- | --- |
-| `orders.created` | `shopflow.order.created.v1` | orders | inventory (durable `inventory-order-created`) | `order_id`, `customer_id`, `total_cents`, `currency`, `items[{sku, quantity}]` |
-| `orders.inventory.reserved` | — | inventory | orders (durable `orders-inventory-results`) | `order_id`, `lines{sku: qty}`, `time` |
-| `orders.inventory.rejected` | — | inventory | orders (durable `orders-inventory-results`) | `order_id`, `reason` (`insufficient_stock`, `unknown_sku`), détails |
+| `orders.created` | `shopflow.order.created.v1` | orders | inventory (durable `inventory-order-created`), analytics (consumer ordonné, rejeu) | `order_id`, `customer_id`, `total_cents`, `currency`, `items[{sku, quantity}]` |
+| `orders.inventory.reserved` | — | inventory | orders (durable `orders-inventory-results`), analytics | `order_id`, `lines{sku: qty}`, `time` |
+| `orders.inventory.rejected` | — | inventory | orders (durable `orders-inventory-results`), analytics | `order_id`, `reason` (`insufficient_stock`, `unknown_sku`), détails |
 
 ## Garanties de livraison
 

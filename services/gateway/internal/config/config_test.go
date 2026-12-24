@@ -13,7 +13,8 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Routes) != 3 || cfg.Routes[1].Upstream.Host != "localhost:9001" || cfg.Routes[0].Upstream.Host != "catalog:8080" {
+	if len(cfg.Routes) != 4 || cfg.Routes[1].Upstream.Host != "localhost:9001" || cfg.Routes[0].Upstream.Host != "catalog:8080" ||
+		cfg.Routes[3].Prefix != "/api/analytics/" || cfg.Routes[3].Upstream.Host != "analytics:8080" {
 		t.Fatalf("unexpected routes: %+v", cfg.Routes)
 	}
 	if cfg.RatePerSecond != 5 || cfg.Burst != 40 || cfg.UpstreamTimeout != 2*time.Second {

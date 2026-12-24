@@ -14,7 +14,10 @@ toutes livrées), l'[architecture C4](docs/architecture/README.md), les [26 ADR]
 
 ## En bref
 
-- **4 microservices** (Go, Python) : saga de commande sur NATS JetStream avec outbox PostgreSQL.
+- **5 microservices** (Go, Python) : saga de commande sur NATS JetStream avec outbox PostgreSQL, et
+  analyse des commandes avec **DuckDB** (projection du stream d'événements).
+- **Console web** en React et **TanStack Query** (cache, mutations, invalidation, relecture pendant la
+  saga), servie par le Gateway sur la même origine que l'API.
 - **Infrastructure as code** : Terraform (VPC, EKS, RDS, Karpenter, Pod Identity, S3, KMS), deux
   environnements (`dev`, `staging`), modules testés (`terraform test`), Checkov, tflint, conftest.
 - **GitOps** : Argo CD app-of-apps, add-ons par profil de cluster, services par environnement,
@@ -42,10 +45,13 @@ flowchart LR
   argo --> eks
 
   subgraph eks[Cluster EKS]
+    web[web React] -->|/api| gw
     gw[gateway] --> orders
     gw --> catalog
+    gw --> analytics[analytics DuckDB]
     orders -->|OrderCreated| nats[(NATS JetStream)]
     nats --> inventory
+    nats -->|rejeu| analytics
     orders --> rds[(PostgreSQL)]
     kyv[Kyverno] -.politiques.-> gw
     otel[OTel Collector] --> prom[Prometheus]
@@ -59,7 +65,8 @@ flowchart LR
 
 | Domaine | Outils |
 | --- | --- |
-| Microservices | Go (`gateway`, `catalog`, `orders`), Python FastAPI (`inventory`), PostgreSQL, NATS JetStream |
+| Microservices | Go (`gateway`, `catalog`, `orders`), Python FastAPI (`inventory`, `analytics`), PostgreSQL, NATS JetStream, DuckDB |
+| Front-end | React 19, TypeScript, TanStack Query, Vite, Vitest, Testing Library, nginx non privilégié |
 | Conteneurs | Docker multi-stage, images distroless non-root, buildx multi-arch, GHCR |
 | CI/CD | GitHub Actions (workflows réutilisables, matrices dynamiques, OIDC), Jenkins (Jenkinsfile déclaratif, JCasC, multibranche), release-please |
 | Infrastructure | Terraform (modules + environnements), AWS VPC/EKS/RDS, Karpenter, tflint, Checkov, Infracost |
@@ -104,8 +111,9 @@ sont listés dans la documentation de la phase concernée.
 make help        # liste les cibles disponibles
 make bootstrap   # installe les hooks pre-commit
 make lint        # lance toutes les vérifications locales
-make up          # démarre gateway, catalog, orders, inventory, PostgreSQL et NATS
-make smoke       # test de bout en bout : commande -> événement -> réservation de stock
+make up          # démarre gateway, catalog, orders, inventory, analytics, PostgreSQL et NATS
+cd services/web && npm ci && npm run dev   # console sur http://localhost:5173
+make smoke       # test de bout en bout : commande -> événement -> réservation -> indicateurs
 make down
 ```
 

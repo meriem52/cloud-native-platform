@@ -1,8 +1,9 @@
 name: Tilt
 
 # Exécute la boucle de dev interne comme un développeur : kind + `tilt ci` construit les
-# images, déploie les dépendances et les 4 services, et attend que tout soit prêt ; l'API est
-# ensuite testée via un port-forward puis via le Gateway (http://localhost/api).
+# images, déploie les dépendances, les 5 services et la console web, et attend que tout soit prêt ;
+# l'API est ensuite testée via un port-forward puis via le Gateway (http://localhost/api), et la
+# console sur la même origine (http://localhost/).
 
 on:
   pull_request:
@@ -62,7 +63,7 @@ jobs:
         run: ./scripts/kind-up.sh
       - name: tilt ci
         run: tilt ci --timeout 15m
-      - name: End-to-end smoke test (gateway -> catalog, orders, inventory)
+      - name: End-to-end smoke test (gateway -> catalog, orders, inventory, analytics)
         run: |
           kubectl -n shopflow-dev port-forward svc/gateway 8080:80 >/tmp/pf.log 2>&1 &
           BASE_URL=http://localhost:8080 ./scripts/smoke-test.sh
@@ -73,6 +74,18 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Web console through the Gateway (http://localhost/, same origin as /api)
+        run: |
+          curl -fsS -D /tmp/web-headers.txt http://localhost/ -o /tmp/index.html
+          grep -q '<div id="root">' /tmp/index.html
+          grep -qi '^content-security-policy:' /tmp/web-headers.txt
+          # Route profonde de l'application monopage : index.html, pas 404.
+          curl -fsS http://localhost/ventes -o /dev/null
+          script="$(grep -o 'src="/assets/[^"]*\.js"' /tmp/index.html | cut -d'"' -f2)"
+          curl -fsS -D /tmp/asset-headers.txt "http://localhost${script}" -o /dev/null
+          grep -qi '^cache-control: .*immutable' /tmp/asset-headers.txt
+          # /api reste servi par le gateway ShopFlow (préfixe le plus long).
+          curl -fsS http://localhost/api/analytics/v1/analytics/summary
       - name: Diagnostics on failure
         if: failure()
         run: |

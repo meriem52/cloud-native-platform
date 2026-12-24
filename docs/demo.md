@@ -12,6 +12,16 @@ make up && make smoke
 Montrer la saga dans les journaux : commande créée, `OrderCreated` publié via l'outbox, stock réservé par
 inventory, commande confirmée.
 
+Puis la console (`services/web`, React et TanStack Query) :
+
+```bash
+cd services/web && npm ci && npm run dev   # http://localhost:5173, /api relayé vers le gateway
+```
+
+Passer une commande depuis le catalogue : la synthèse affiche « en attente », puis TanStack Query relit
+toutes les deux secondes jusqu'à la confirmation par la saga ; le chiffre d'affaires et les meilleures
+ventes viennent du service analytics, qui rejoue le stream ORDERS dans DuckDB (ADR 0027 et 0028).
+
 ## 2. Qualité et sécurité de la chaîne — `.github/workflows/`
 
 - Une PR déclenche : tests Go et Python, lint, `helm unittest`, kubeconform, kube-score, politiques

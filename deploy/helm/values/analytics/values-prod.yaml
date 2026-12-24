@@ -1,0 +1,18 @@
+# Chaque réplique tient sa propre projection : la charge de lecture se répartit, le rejeu reste local.
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+telemetry:
+  resourceAttributes:
+    deployment.environment.name: prod
+
+# Canary piloté par l'analyse Prometheus (ADR 0018).
+rollout:
+  enabled: true
