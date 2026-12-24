@@ -1,3 +1,5 @@
+image:
+  tag: sha-285bade3f0ecf23f2ef12cac8ae2ce1b936aef65
 replicaCount: 1
 podDisruptionBudget:
   enabled: false
